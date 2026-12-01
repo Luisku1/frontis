@@ -1,33 +1,60 @@
-# Plan de cimentación
+# Frontis — Roadmap de cimentación y primer piloto
 
-## Etapa 0 — Definición
+Este roadmap registra **capacidad a entregar**, no un log de cada commit. Las reglas viven en [producto](../product/context.md), los límites en [arquitectura](../architecture/foundation.md) y las decisiones duraderas en [ADR](../adr/0000-template.md).
 
-- Cerrar actor principal, tipo de negocio inicial y primer flujo vendible.
-- Escribir mapa de dominios y glosario.
-- Definir roles, permisos y límites por organización/sede.
-- Elegir el primer vertical con criterios de aceptación.
-- Registrar ADR de autenticación, tenancy y disponibilidad.
+## Etapa 0 — Cimentación de producto y dominio (actual)
 
-## Etapa 1 — Plataforma mínima
+Entregable:
+- Confirmar necesidades de la primera cancha y diferenciar visión futura del MVP.
+- Registrar exclusión de reservas solapadas, configuraciones, recurrencia, cuenta comercial y pagos.
+- Conservar alternativas tecnológicas abiertas hasta definir necesidades reales.
+- Delimitar roles de colaboración: codiseño, implementador y revisión proporcional; un agente principal por tarea.
+- Identificar decisiones que bloquean una vertical real.
 
-- Inicializar pnpm, Turborepo y configuración TypeScript.
-- Crear web y API con health checks.
-- Configurar PostgreSQL, migraciones y datos de desarrollo.
-- Implementar identidad, organización, sede y membresía.
-- Agregar CI para tipos, lint, pruebas y build.
-- Definir manejo de secretos y ambientes.
+**Aceptación:** el equipo puede explicar el primer flujo, sus invariantes y sus incertidumbres sin suponer que la integración de Odoo, marketplace o POS ya está aprobada.
 
-## Etapa 2 — Primer vertical
+## Etapa 1 — Vertical de reserva interna (siguiente)
 
-Recomendación: crear una reserva interna desde un calendario de sede, con validación de disponibilidad y trazabilidad. No incluir todavía POS completo; relacionar el cobro sólo cuando sus reglas estén definidas.
+**Objetivo demostrable:** el operador visualiza una cancha, registra una reserva y otra petición simultánea incompatible queda rechazada por PostgreSQL.
 
-## Etapa 3 — Operación comercial
+Alcance:
+1. Elegir la mínima composición web/API y autenticar un operador sintético con aislamiento de sede.
+2. Inicializar React/TypeScript, Node/TypeScript, PostgreSQL/Drizzle y migraciones identificables.
+3. Crear una sede y cancha de prueba con zona horaria y una tarifa simple vigente.
+4. Implementar disponibilidad, confirmación, cancelación básica y conflicto de dominio.
+5. Crear una agenda responsive y un formulario corto para recepción.
+6. Probar exclusión real en PostgreSQL, aislamiento entre organizaciones y precio/política congelados.
+7. Ejecutar lint, types, pruebas por riesgo y build; no se necesitan suites masivas ni microservicios.
 
-- Ticket de POS independiente.
-- Pagos y conciliación.
-- Turno y cierre de caja.
-- Movimientos básicos de inventario.
+**Fuera de esta vertical:** recurrencias generalizadas, pago en línea, POS completo, división de cuentas, inventario, notificaciones push, Odoo, móvil nativo y marketplace.
 
-## Puertas de calidad
+El primer vertical no estará listo para uso comercial hasta resolver los casos operativos que el piloto realmente requiera.
 
-Cada etapa exige aislamiento entre tenants, pruebas de reglas críticas, migraciones reproducibles, observabilidad mínima y documentación de decisiones.
+## Etapa 2 — Reserva pública y pagos
+
+- Elegir proveedor y beneficiario legal de fondos.
+- Diseñar hold temporal, expiración, confirmación por webhook, rechazo tardío, devoluciones e idempotencia.
+- Implementar checkout responsive con pruebas de pago y carreras entre intentos.
+- No marcar una reserva pagada por una redirección sin confirmación.
+
+## Etapa 3 — Operación comercial de la primera cancha
+
+- Cuenta asociada a reserva; renta y consumos.
+- Pagos parciales o asignación por jugador según la decisión de negocio.
+- Caja y cierre mínimos en la operación real.
+- Inventario/POS solo en alcance confirmado; Odoo como evaluación independiente.
+
+## Etapa 4 — Expansión
+
+- Reserva recurrente con horizonte, excepciones y resolución de conflictos.
+- Portal de descubrimiento, partidos abiertos, más sedes y métricas de adopción.
+- Realtime, apps nativas u operaciones offline solo cuando el uso real demuestre su necesidad.
+
+## Quality gates
+
+- Aislamiento por tenant y autorización en servidor.
+- Exclusión de solapamientos probada con PostgreSQL real.
+- Contratos de dinero y pagos protegidos cuando estén en alcance.
+- UI operativa comprobable en desktop y móvil; el navegador simulado no reemplaza QA física cuando importe.
+- Evidencia por revisión/entorno; PASS, FAIL, NOT RUN y BLOCKED diferenciados.
+- Sin push a `main`, migraciones sobre datos de clientes o despliegues sin autorización.
