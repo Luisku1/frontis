@@ -1,46 +1,57 @@
 # Frontis
 
-SaaS multinegocio para administrar centros deportivos: reservaciones de canchas y operación de punto de venta desde una misma plataforma.
+Frontis será una plataforma para operar centros deportivos y, progresivamente, permitir que jugadores descubran, reserven y organicen partidos en sus canchas.
 
-## Estado
+**Estado: cimentación de producto y dominio. No hay todavía una aplicación ejecutable ni un stack completo aprobado.** Existe una primera cancha interesada; el objetivo próximo es un piloto usable y cobrable, no implementar todo el marketplace.
 
-Proyecto en cimentación. Antes de implementar funcionalidades se documentarán alcance, límites de dominio y decisiones de arquitectura.
+## Alcance confirmado por el propietario
 
-## Principios
+- Una cancha no puede tener dos reservas vigentes que se solapen, incluso bajo solicitudes concurrentes.
+- Cada negocio puede configurar políticas por sede/cancha: ubicación, tarifas, plazo de cancelación y modalidad de apartado con o sin anticipo.
+- El operador necesita una agenda cómoda, multidispositivo, que permita comprender ocupación, reservas, cobros y cuentas abiertas.
+- Deben poder pactarse reservas recurrentes, por ejemplo cada lunes a las 22:00, con una política explícita de conflictos.
+- La renta de la cancha y los consumos se pueden liquidar al final, en una cuenta común o mediante cuentas/cargos asignados a jugadores.
+- Debe existir un flujo de reserva pública amigable y una pasarela de pagos.
+- Puede haber tiendas en los centros. Odoo es una alternativa de integración por evaluar, no una dependencia aceptada.
 
-- Reservaciones, ventas, caja e inventario son dominios distintos, aunque colaboran.
-- Una reserva no es una venta. Pueden relacionarse sin compartir ciclo de vida.
-- Arquitectura inicial: monolito modular dentro de un monorepo.
-- TypeScript de extremo a extremo y contratos explícitos.
-- Multi-tenant desde el modelo y la autorización, no como adaptación posterior.
-- PWA preparada para evolución offline; el MVP no promete operación offline completa.
-- Todo cambio debe preservar trazabilidad financiera y de inventario.
+## Criterios de diseño
 
-## Stack base propuesto
+- La disponibilidad y sus conflictos son responsabilidad del servidor y de la base de datos; la UI no es el control de concurrencia.
+- Reserva, cargo comercial, pago, caja, venta e inventario tienen responsabilidades distintas.
+- Multi-tenant desde los casos de uso, autorización y persistencia; la empresa aportada por el cliente no concede acceso.
+- Las políticas aplicadas a una reserva deben conservarse al variar la configuración; registrar precio y condiciones vigentes al confirmar.
+- Estado de un pago recibido del proveedor y estado de una reserva no deben confundirse.
+- Se inicia con un monolito modular y una aplicación web responsive; no se promete operación offline completa ni aplicación nativa en el MVP.
+- Un agente principal por tarea, con pruebas proporcionales y sin subagentes por defecto.
 
-- Monorepo: pnpm + Turborepo
-- Web: Next.js, React, Tailwind CSS y shadcn/ui
-- Datos de cliente: TanStack Query
-- Formularios: React Hook Form + Zod
-- API: NestJS sobre Fastify
-- Contrato: REST + OpenAPI
-- Persistencia: PostgreSQL administrado con Supabase y Drizzle ORM
-- Servicios: Supabase Auth, Realtime y Storage
-- Procesamiento asíncrono: Redis + BullMQ cuando el caso de uso lo justifique
-- Pagos: Mercado Pago México
-- Calidad: Vitest, Playwright y Testcontainers
-- Observabilidad: Sentry y OpenTelemetry
-- Móvil: Expo como evolución futura
+## Stack: confirmado, candidato y diferido
 
-El stack queda sujeto a ADR antes de introducir cada dependencia.
+| Área | Propuesta | Estado |
+| --- | --- | --- |
+| Frontend | React + TypeScript | Dirección recomendada, compatible con la decisión del propietario |
+| API | Node.js + TypeScript | Dirección recomendada |
+| Base de datos | PostgreSQL | Candidata preferida para restricciones de disponibilidad y transacciones |
+| Acceso a SQL | Drizzle ORM con migraciones SQL explícitas cuando proceda | Candidato preferido |
+| Framework web | Vite/React o Next.js | Abierto: definir por necesidades del portal público/SEO |
+| Framework backend | Fastify o NestJS | Abierto: elegir la opción más simple que satisfaga los casos de uso |
+| Autenticación | Better Auth o proveedor gestionado, con membresías y permisos propios del servidor | Evaluación pendiente |
+| Cobros en línea | Mercado Pago, inicialmente checkout alojado | Propuesta; falta decidir beneficiario de fondos |
+| ERP de tiendas | Odoo por integración opcional | Diferido; requiere análisis de operación, licencias y sincronización |
+| Redis, BullMQ, Realtime, Expo, orquestación de agentes | Sin decisión | No introducir hasta encontrar una necesidad concreta |
+| Harness | AGENTS.md conciso, contratos de dominio y pruebas de invariantes | Dirección aceptada |
 
-## Documentación
+No instalar todas las dependencias de esta tabla por el hecho de aparecer aquí.
 
-- [Contexto de producto](docs/product/context.md)
-- [Arquitectura inicial](docs/architecture/foundation.md)
-- [Plan de cimentación](docs/roadmap/foundation.md)
-- [Reglas para agentes](AGENTS.md)
+## Navegación
 
-## Desarrollo local
+- [Producto, alcance y decisiones pendientes](docs/product/context.md)
+- [Límites e invariantes arquitectónicos](docs/architecture/foundation.md)
+- [Primeros incrementos verificables](docs/roadmap/foundation.md)
+- [Instrucciones para agentes](AGENTS.md)
+- [Plantilla de ADR](docs/adr/0000-template.md)
 
-El scaffolding ejecutable se agregará en la siguiente etapa, después de cerrar el alcance del primer vertical. Esto evita crear infraestructura ficticia o dependencias prematuras.
+## Siguiente entrega
+
+Definir con el primer centro deportivo el ciclo de reserva, anticipos, cancelaciones y periodicidad. Después crear una vertical completa: dueño configura una cancha, registra una reserva y una segunda solicitud simultánea sobre el mismo intervalo queda rechazada por PostgreSQL. La primera UI de agenda será funcional y responsive.
+
+No se ha instalado, compilado, probado ni desplegado código de aplicación en esta fase.
