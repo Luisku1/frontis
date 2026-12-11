@@ -1,112 +1,62 @@
 # Frontis — Cimentación arquitectónica
 
-## Alcance de esta fase
+Dirección y límites, no instalación de paquetes. Las reglas comerciales viven en [reservas](../domain/reservations.md) y [cuentas y pagos](../domain/accounts-payments.md). La garantía PostgreSQL está aceptada en [ADR 0001](../adr/0001-booking-exclusion.md).
 
-Se define la **dirección y los invariantes**, no una instalación de paquetes ni un diseño definitivo de infraestructura. Conservar explícitas las alternativas abiertas.
+## Stack de referencia
 
-### Stack de referencia y estado
+| Componente | Decisión / candidato |
+| --- | --- |
+| Web | React + TypeScript; Vite candidato preferido para primera vertical, Next.js si los requisitos públicos de SEO/renderizado lo justifican |
+| API | Node.js + TypeScript; Fastify candidato preferido; NestJS si módulos/DI aportan beneficio comprobado |
+| Persistencia | PostgreSQL aceptado; Drizzle preferido, probar migraciones con SQL específico |
+| Autenticación | Better Auth candidato; comparar integración y manejo de sesiones con proveedor gestionado. Una sola autoridad de membresías y permisos |
+| Repositorio | Monolito modular; web/API pueden convivir en un repo, sin Turborepo obligatorio |
+| Pagos | Checkout integrado en MVP; Mercado Pago alojado candidato sujeto a validación del flujo de fondos |
+| Diferidos | Redis, BullMQ, realtime, Odoo, Expo, microservicios, runtime de asistentes propios y paquetes compartidos prematuros |
 
-- React + TypeScript en web y Node.js + TypeScript en API: dirección preferida del proyecto.
-- PostgreSQL e intervalos: aceptado ([ADR 0001](../adr/0001-booking-exclusion.md)); Drizzle candidato preferido, comprobar soporte de migraciones SQL específicas.
-- Monolito modular: una responsabilidad de negocio por módulo, con casos de uso y contratos claros. Puede contener web y API en un monorepo, pero Turborepo no es obligatorio.
-- Vite versus Next.js: decidir según SEO, portal público, autenticación y arquitectura de despliegue, no por popularidad.
-- Fastify versus NestJS: decidir según complejidad de casos de uso y equipo. No hace falta un framework de inyección de dependencias sin necesidad real.
-- Better Auth y auth gestionada: opciones. Elegir una después de definir flujos de dueño, personal y cliente, entornos y manejo de sesiones. **Autorización y membresías por organización permanecen siempre en el servidor.**
-- Proveedor de cobros, Odoo, Redis, BullMQ, realtime, Supabase y Expo: no son parte del núcleo aprobado.
+No instalar tecnologías por aparecer en la tabla. La decisión concreta del framework, auth y despliegue se registra cuando se elige y se valida el primer recorrido.
 
-## Flujo de dependencias
+## Dependencias
 
 ```text
-HTTP / UI  ->  caso de uso (aplicación)  ->  reglas de dominio
-                         |
-                         +-> persistencia / transacción / integración externa
+UI -> contrato HTTP -> controller/route -> caso de uso
+                                           |-> reglas de dominio
+                                           |-> persistencia / transacción
+                                           |-> adaptador externo, fuera de la transacción
 ```
 
-Los controladores se ocupan del transporte y la autorización de entrada; los casos de uso coordinan dominio y persistencia. Servicios de aplicación **no importan controladores** para reutilizar operaciones. Los módulos publican contratos explícitos en vez de consultar directamente modelos internos de otros módulos. Evitar una capa por catálogo cuando no aporta claridad.
+El transporte interpreta y valida entradas; el caso de uso aplica autorización efectiva y coordina la operación. Las reglas de dominio no dependen de HTTP, React ni SDK del proveedor. Los servicios no importan controladores; módulos se comunican por operaciones públicas, no por detalles internos. UI no decide dinero ni autorización. Reutilizar componentes y contratos sin un framework CRUD universal ni cinco capas para una lectura sencilla.
 
-No implementar un event bus, CQRS generalizado, microservicios o un framework de plugins desde el primer commit. En cuanto existan módulos reales, evaluar restricciones ejecutables de imports y pruebas focales de arquitectura.
+Al existir dos módulos o una frontera real, hacer comprobable su dirección mediante lint o prueba estructural de imports; empezar prohibiendo aplicación/dominio -> transporte y dominio -> infraestructura. Resolver imports reales (incluidos alias), no solo buscar una palabra. La garantía inter-módulo debe permitir interfaces públicas legítimas. No crear un checker vacuo antes del scaffold.
 
-## Invariantes de reserva y ocupación
+## Invariantes transversales
 
-**I-BOOK-01: ninguna cancha puede tener dos reservas vigentes con intervalos superpuestos**, bajo cualquier carrera concurrente.
+- **I-TENANT-01:** el servidor deriva contexto efectivo de identidad y membresía, verifica pertenencia de sede/cancha/reserva/cuenta y referencias relacionadas. Un ID o rol aportado por cliente no otorga autoridad. Restricciones y claves foráneas refuerzan integridad tenant. Rutas públicas exponen datos mínimos, no contactos ajenos.
+- **I-BOOK-01:** toda adjudicación efectiva comparte la restricción de exclusión PostgreSQL. Intervalos semiabiertos, fin posterior a inicio, identidad inequívoca por cancha; mantenimiento, alta, extensión y ocurrencias compiten por la misma capacidad. Solicitudes sin retención no ocupan.
+- **I-BOOK-02:** horizonte recurrente coherente con disponibilidad publicada; materialización idempotente, conflicto explícito, no reservas invisibles.
+- **I-BOOK-03:** extensión no concede capacidad por reloj ni invade una reserva existente. Distinguir horario autorizado y uso físico; conservar el intervalo anterior si la escritura falla.
+- **I-CONF-01:** políticas tipadas y vigencia. Guardar condiciones aceptadas y permitir cambios solo por actores autorizados.
+- **I-PAY-01:** importes exactos, autoridad del servidor, correlación y aplicación única del efecto. Idempotencia en comandos reintentables y eventos externos. Separar pago, deuda y ocupación. No mantener transacción abierta mientras se consulta al proveedor.
+- **I-SESSION-01:** sesión y alcance capturado por operación; cambio de sede/identidad no debe mezclar datos, borradores ni resultados. No inventar logout, recuperación o revocación propios sin evaluar auth.
 
-- Persistir instantes en UTC, conservar zona horaria IANA de la sede y mostrar hora local.
-- Intervalos semiabiertos `[inicio, fin)`: dos reservas pueden tocar sus extremos sin superponerse.
-- Usar restricción de exclusión PostgreSQL sobre `court_id` y rango temporal, condicionada a los estados que bloquean capacidad. La lista definitiva de esos estados está pendiente.
-- Una consulta previa de disponibilidad mejora UX, pero no reemplaza la restricción.
-- Error de conflicto mapeado a resultado de dominio estable; no exponer detalles SQL al cliente.
-- Los bloqueos de mantenimiento deben respetar la misma exclusividad de capacidad.
-- Si hay apartados temporales, su expiración debe materializar un cambio de estado. Una condición SQL dependiente de `now()` no es sustituto de limpiar expirados.
-- Los intentos de pago requieren correlación e idempotencia; un pago confirmado tardíamente nunca debe sobreescribir otra reserva vigente.
+Los casos de uso que afectan varios dominios deben tener una frontera explícita para efectos inseparables. No universalizar transacciones/receipts ni adoptar event sourcing. Persistir instantes UTC, zona IANA de sede para reglas locales y recurrencia; no sumar semanas UTC para sustituir horario local.
 
-La decisión y ejemplo SQL se mantienen en el [ADR 0001](../adr/0001-booking-exclusion.md). Confirmación, mantenimiento, recurrencias y extensiones compiten por la misma capacidad protegida. Solicitudes pendientes sin capacidad adjudicada no constituyen ocupación.
+## UX y lectura/escritura
 
-**I-BOOK-02: recurrencia coherente.** Una regla de calendario (lunes 22:00) no es por sí sola una reserva confirmada. Deben existir ocurrencias y una política explícita de conflictos, horizonte y cambios de hora. Ninguna ocurrencia elude I-BOOK-01. Cada visita se cobra por separado.
+Agenda y captura operativa primero. Separar estado remoto de formularios/borradores. La UI puede indicar solicitud en curso, pero no afirmar reserva confirmada antes de resultado del servidor. Ante respuesta incierta, consultar estado usando identidad estable antes de reenviar un comando que puede duplicar efectos. No incorporar una cola offline ni todo el protocolo V2 de PioApp de antemano.
 
-**I-BOOK-03: extensión.** Ampliar el intervalo protegido en la misma frontera transaccional; un conflicto conserva el intervalo anterior. El reloj no concede capacidad. Distinguir ocupación autorizada, tiempo real y tiempo facturable. Cualquier modo continuo exige un límite efectivo y una política de disponibilidad futura.
+Navegador real para flujos críticos; tacto, teclado, accesibilidad y continuidad del contexto. No sustituir QA física por jsdom. Consultar guía web especializada para necesidades reales de plataforma y compatibilidad; no instalar Skills externas globalmente por rutina.
 
-## Configuración: flexible no significa arbitraria
+## Asistente de gestión de producto (futuro)
 
-Requisitos candidatos por organización/sede/cancha:
+No confundir el asistente operativo del negocio con los agentes de desarrollo. Diseñar casos de uso reutilizables para que una futura API de herramientas sirva al titular, con autoridad del servidor y los mismos invariantes que la UI. Las herramientas pueden consultar agenda y solicitudes, preparar una reserva o extensión, calcular cotización y, con autorización explícita, confirmar/cancelar. Credenciales por titular/tenant, revocables, alcance y ambiente identificados; revalidar permisos en cada llamada y auditar actor, operación y resultado.
 
-- Ubicación y zona horaria.
-- Horarios de apertura/cierre y excepciones.
-- Tarifa por cancha, y tarifas por franja/día solo cuando el negocio las necesite.
-- Política de cancelación con vigencia.
-- Anticipo y cancelación: opciones tipadas del [contrato de producto](../product/context.md), valores por negocio, excepciones por cancha y requisito específico autorizado por reserva.
-- Duración e incrementos de reserva separados de facturación de sobretiempo.
+Primera capacidad futura: lectura y preparación de acciones; cualquier escritura sensible requiere una política de confirmación humana y autorización del dominio. No exponer SQL, una API administrativa genérica, secretos, bypass de espera o acceso cruzado. El modelo no decide disponibilidad, valida pagos ni asigna privilegios. Versionar contratos de herramientas cuando existan. No crear MCP, runtime, orquestador ni integración con IA para el MVP por anticipación.
 
-Preferir campos o registros tipados y reglas comprensibles. Resolver la configuración efectiva en servidor al crear la reserva y almacenar un snapshot de la tarifa, moneda y política aplicada. Cambiar precios o plazos no reescribe retroactivamente contratos confirmados.
+## Inventario y hardware
 
-**I-CONF-01:** el actor solo puede cambiar reglas para su organización y sus sedes autorizadas.
+Cuando haya una necesidad real, evaluar patrones reutilizables de PioApp (movimientos trazables, precios históricos, ajustes, idempotencia), no copiar Mongoose ni mutaciones V2. Mantener propiedad de cada saldo/stock/ticket, evitar doble fuente de verdad con Odoo. Adaptadores de hardware separados del dominio, integración según equipo real.
 
-## Cobros y cuentas
+## Verificación
 
-- `Booking` reserva capacidad; `Charge` expresa un importe debido; `Payment` evidencia movimientos de dinero. No utilizar un campo `paid: true` como modelo financiero completo.
-- Una cuenta por visita/reserva agrupa renta, extensiones y consumos con un responsable; puede recibir abonos. Sin reparto de deuda por jugador. Liberar cancha no elimina saldo.
-- Importes en centavos enteros o decimal exacto y moneda explícita. Para cobrar por minuto calcular mediante razón exacta y redondear una vez por cargo, no cada minuto. Redondear duración y redondear dinero son decisiones independientes; un eventual redondeo a pesos debe conservar base y ajuste explícito.
-- Permitir pagos parciales, reintentos idempotentes, reversas explícitas y conciliación con proveedor.
-- Para checkout público, el retorno del navegador no confirma el pago. Verificar firma de webhook, consultar el recurso del proveedor y aplicar cambios idempotentes.
-- Fondos directos al negocio, suscripción separada y sin comisión inicial. Pago externo: registro por personal autorizado tras comprobar recepción, con importe, método, actor y momento. Diferenciar evidencia manual de verificación por proveedor. Si se integra checkout, correlacionar cuenta receptora, importe, moneda y evitar duplicidad de abonos.
-
-## Interfaz operativa: trabajo frecuente antes que decoración
-
-La vista inicial del operador debe permitir:
-
-- Ver por cancha y hora: libre, reservada, en uso, pendiente de cobro o fuera de servicio.
-- Reserva directa desde agenda/acción rápida, responsable, canal, adelanto y edición/cancelación según política.
-- Bandeja de solicitudes con contacto restringido, folio, acciones aprobar/rechazar/pedir anticipo. Contactar no equivale a confirmar.
-- Iniciar/terminar visita, extender cuando haya capacidad, registrar renta/extras/consumos y cobros sin perder contexto de agenda.
-- Trabajar con teclado en recepción y con tacto en móvil/tablet.
-- Visualizar estado de sincronización y conflictos; no presentar una reserva como confirmada antes del commit.
-
-No comprometer todavía drag-and-drop, realtime o un POS integral: validar primero el recorrido de recepción con la primera cancha.
-
-## Odoo y puntos de venta
-
-Reservas, precios de cancha, disponibilidad, cargos de renta y control de cobros deben pertenecer a Frontis. Odoo se evalúa como **integración opcional** para tiendas que lo justifiquen. Evitar dos fuentes de verdad para el mismo stock, ticket o pago. Evaluar edición, licencia, API y operación cuando una tienda lo necesite. Antes de construir inventario, estudiar patrones de movimientos y ajustes trazables de PioApp, sin trasladar Mongoose o V2 indiscriminadamente. Separar adaptadores de hardware del dominio.
-
-## Validación mínima de la primera vertical
-
-- Dos peticiones simultáneas sobre la misma cancha/intervalo: exactamente una confirmada.
-- Reservas contiguas en intervalos semiabiertos: ambas permitidas.
-- Canchas diferentes en el mismo intervalo: ambas permitidas.
-- Organización ajena: no consulta ni crea reserva.
-- Cambio de tarifa/configuración: reserva previa conserva condiciones aceptadas.
-- Error de persistencia o confirmación sin capacidad: no deja una reserva ficticia.
-- Cuando entren extensiones: carrera extensión vs nueva reserva, solo una gana; conservar intervalo anterior si falla extensión.
-- Cuando entren pagos: registro único, distinguir manual de proveedor y tratar pago tardío sin sobreventa.
-- Test real con PostgreSQL para exclusión y transacciones; tests unitarios solo no acreditan carrera.
-
-Esas pruebas pertenecen a la primera vertical ejecutable; **no se ejecutaron en la fase documental**.
-
-## Decisiones arquitectónicas aún por resolver
-
-1. Estados, bloqueo/expiración de solicitudes, confirmación, no-show y devolución.
-2. Recurrencia, extensión continua o explícita, tiempo facturable y redondeo.
-3. Momento/proveedor de checkout y conciliación manual; fondos al negocio ya decididos.
-4. Identidad del personal, autorización y seguimiento seguro de invitados.
-5. SEO, topología web/API y despliegue.
-6. POS, reutilización, hardware y Odoo.
-
-Registrar ADR cuando se apruebe cada decisión duradera, no por cada respuesta o tarea.
+Los criterios del dominio y [validación](../engineering/validation.md) gobiernan evidencia. Las pruebas unitarias no acreditan exclusión PostgreSQL ni pagos reales. Aislamiento por tenant, restricciones y carreras requieren integración real pertinente. No declarar soporte productivo por documentación o por el checker de enlaces.

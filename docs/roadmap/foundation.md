@@ -1,63 +1,45 @@
-# Frontis — Roadmap de cimentación y primer piloto
+# Frontis — Roadmap de cimentación y MVP
 
-Este roadmap registra **capacidad a entregar**, no un log de cada commit. Las reglas viven en [producto](../product/context.md), los límites en [arquitectura](../architecture/foundation.md) y las decisiones duraderas en [ADR](../adr/0000-template.md).
+Programa de capacidades, no registro de cada commit. Las reglas viven en [producto](../product/context.md), los contratos [reservas](../domain/reservations.md) y [cuentas/pagos](../domain/accounts-payments.md), [arquitectura](../architecture/foundation.md) y [validación](../engineering/validation.md).
 
-## Etapa 0 — Cimentación de producto y dominio (actual)
+## F0 — Cimentación (actual)
 
-Entregable:
-- Confirmar necesidades de la primera cancha y diferenciar visión futura del MVP.
-- Registrar exclusión de reservas solapadas, configuraciones, recurrencia, cuenta comercial y pagos.
-- Conservar alternativas tecnológicas abiertas hasta definir necesidades reales.
-- Delimitar roles de colaboración: codiseño, implementador y revisión proporcional; un agente principal por tarea.
-- Identificar decisiones que bloquean una vertical real.
+Definir visión, dominios, decisiones pendientes, autoridad y límites. Aceptar exclusión temporal PostgreSQL; mantener instrucciones concisas y comprobación de enlaces ejecutable. No confundir documentación/harness inicial con app construida. Las decisiones materiales pendientes se resuelven antes del caso de uso que las necesita, no mediante otra auditoría general.
 
-**Aceptación:** el equipo puede explicar el primer flujo, sus invariantes y sus incertidumbres sin suponer que la integración de Odoo, marketplace o POS ya está aprobada.
+## F1 — Primera vertical ejecutable
 
-## Etapa 1 — Vertical de reserva interna (siguiente)
+- Acordar framework web/API, autenticación de personal y runtime/versiones; lockfiles, PostgreSQL local desechable y migraciones identificables.
+- Configurar organización, sede y cancha con políticas mínimas. Agenda responsive y captura directa por gestor.
+- Crear/confirmar/cancelar reserva con validación de permisos, conflictos y condiciones acordadas.
+- Realizar prueba de exclusión concurrente PostgreSQL con dos conexiones independientes y pruebas de aislamiento; comprobar recorrido con navegador.
+- Introducir controles ejecutables de límites de dependencias al existir módulos; comandos focales de lint, tipos, tests y build.
 
-**Objetivo demostrable:** el operador visualiza una cancha, registra una reserva y otra petición simultánea incompatible queda rechazada por PostgreSQL.
+**Aceptación:** una segunda solicitud concurrente no adjudica el mismo intervalo; contiguas y distintas canchas funcionan, el tenant ajeno no accede y la captura no promete confirmación ficticia.
 
-Alcance:
-1. Elegir la mínima composición web/API y autenticar un operador sintético con aislamiento de sede.
-2. Inicializar React/TypeScript, Node/TypeScript, PostgreSQL/Drizzle y migraciones identificables.
-3. Crear una sede y cancha de prueba con zona horaria y una tarifa simple vigente.
-4. Implementar disponibilidad, confirmación, cancelación básica y políticas tipadas; conflicto de dominio.
-5. Crear agenda responsive y acción rápida de reserva directa con cliente, contacto, origen y condiciones.
-6. Probar exclusión real en PostgreSQL, aislamiento entre organizaciones y precio/política congelados.
-7. Ejecutar lint, types, pruebas por riesgo y build; no se necesitan suites masivas ni microservicios.
+## F2 — Reserva pública, solicitudes y checkout (MVP)
 
-**Fuera de esta vertical:** recurrencias generalizadas, pago en línea, POS completo, división de cuentas, inventario, notificaciones push, Odoo, móvil nativo y marketplace.
+- Página pública por negocio, disponibilidad, solicitud de invitado, contacto, seguimiento y lista de espera.
+- Bandeja del gestor; aprobar/rechazar, exigir adelanto y gestionar contacto; las solicitudes no bloquean capacidad.
+- Checkout alojado, fondos directos al negocio, retención temporal persistida cuando corresponda, webhook verificable, idempotencia y tratamiento de pagos tardíos. Cobros manuales y registro de devolución.
+- Suscripción mensual de Frontis separada; automatizar su cobro solo si aporta al piloto.
 
-El primer vertical no estará listo para uso comercial hasta resolver los casos operativos que el piloto realmente requiera.
+**Aceptación:** el cliente puede solicitar/pagar por internet; el operador decide las solicitudes no pagadas, no se sobrevende ni se confirma por redirección. Cuenta comercial receptora y entorno de pruebas validados.
 
-## Etapa 2 — Reserva pública y piloto comercial
+## F3 — Visita, cuenta y recurrencia (MVP)
 
-- Alojar página por negocio; solicitudes de invitado con contacto y seguimiento seguro.
-- Bandeja de aprobación/rechazo/contacto y solicitud de adelanto. Cerrar política de bloqueo y expiración.
-- Registro de anticipos/pagos externos verificados por gestor. Fondos al negocio; suscripción separada de Frontis.
-- Checkout integrado: decidir momento y proveedor; si entra, hold, expiración, webhook autenticado, pago tardío, devoluciones e idempotencia. Nunca confirmar por redirección.
-- La reserva pública y aprobación pertenecen a la primera salida; automatización de pago por priorizar.
+- Una cuenta por responsable, renta, anticipo, saldo final; calculadora informativa de división.
+- Inicio/fin, extensión explícita, políticas de cobro adicional y control de sobretiempo sin registro según codiseño.
+- Horario semanal indefinido con horizonte protegido y pago por visita; excepciones y cancelación.
+- Cierre de emergencia, cancelaciones y devoluciones autorizadas.
 
-## Etapa 3 — Operación comercial de la primera cancha
+**Aceptación:** el gestor opera visitas reales sin conciliación por jugador, con saldo reproducible, disponibilidad no solapada y recurrencias visibles en el horizonte publicado.
 
-- Cuenta asociada a reserva; renta y consumos.
-- Abonos en cuenta de un responsable; sin división por jugador.
-- Extensiones y cobro adicional; modo continuo cuando se valide su límite.
-- Caja y cierre mínimos en la operación real.
-- Inventario/POS solo en alcance confirmado; Odoo como evaluación independiente.
+F2 y F3 pueden avanzar en unidades independientes tras F1 cuando los contratos compartidos estén estables. El MVP cobrable requiere las capacidades confirmadas y QA del piloto, no terminar F4 ni automatizar toda la tienda.
 
-## Etapa 4 — Expansión
+## F4 — Expansión por adopción
 
-- Reserva recurrente pagada por visita con horizonte, excepciones y conflictos; adelantar si el piloto lo exige.
-- Portal de descubrimiento, partidos abiertos, más sedes y métricas de adopción.
-- Realtime, apps nativas u operaciones offline solo cuando el uso real demuestre su necesidad.
+Consumos/venta de productos, inventario y caja según necesidad del cliente; evaluar hardware y Odoo. Asistente operativo de gestión (lectura/preparación primero), portal de descubrimiento, partidos, realtime, móvil nativo y offline según demanda. No crear estas dependencias por anticipación.
 
-## Quality gates
+## Gates
 
-- Aislamiento por tenant y autorización en servidor.
-- Exclusión de solapamientos probada con PostgreSQL real.
-- Contratos de dinero y pagos protegidos cuando estén en alcance; extensión concurrente probada cuando se implemente.
-- Mantenimiento documental proporcional según AGENTS.md.
-- UI operativa comprobable en desktop y móvil; el navegador simulado no reemplaza QA física cuando importe.
-- Evidencia por revisión/entorno; PASS, FAIL, NOT RUN y BLOCKED diferenciados.
-- Sin push a `main`, migraciones sobre datos de clientes o despliegues sin autorización.
+Los contratos y [validación](../engineering/validation.md) definen checks por riesgo. Separar implementación, evidencia, integración, compatibilidad de datos y despliegue. Ningún push a main, migración de clientes o despliegue por inferencia.

@@ -1,58 +1,35 @@
 # Frontis
 
-Frontis será una plataforma para operar centros deportivos y, progresivamente, permitir que jugadores descubran, reserven y organicen partidos en sus canchas.
+SaaS para operar centros deportivos y, progresivamente, descubrir canchas y organizar partidos. Frontis aloja la página de reservas de cada negocio y monetiza inicialmente mediante una suscripción mensual. El negocio recibe directamente los fondos de sus clientes.
 
-**Estado: cimentación de producto y dominio. No hay todavía una aplicación ejecutable ni un stack completo aprobado.** Existen centros deportivos interesados; el objetivo próximo es un piloto usable y cobrable mediante suscripción mensual, no implementar todo el marketplace.
+**Estado:** cimentación de producto, dominio y harness. No existe todavía una aplicación web/API ejecutable. El MVP incluye agenda de recepción, reserva pública, aprobación, pago online y operación básica de visitas. No es un ERP ni un marketplace completo.
 
-## Alcance confirmado por el propietario
+## Fuentes designadas
 
-- Una cancha no puede tener dos reservas vigentes que se solapen, incluso bajo solicitudes concurrentes.
-- Cada negocio puede configurar políticas por sede/cancha: ubicación, tarifas, plazo de cancelación y modalidad de apartado con o sin anticipo.
-- El operador necesita una agenda cómoda, multidispositivo, que permita comprender ocupación, reservas, cobros y cuentas abiertas.
-- Deben poder pactarse reservas recurrentes, por ejemplo cada lunes a las 22:00, con una política explícita de conflictos.
-- La renta, extensiones y consumos se liquidan en una cuenta con un responsable; no se reparte deuda por jugador en el MVP.
-- Frontis aloja la página pública por negocio. El gestor puede crear reservas recibidas por otros canales y aprobar solicitudes sin anticipo confirmado.
-- Los fondos llegan al negocio. Se permiten cobros externos registrados por el gestor; el checkout integrado se evaluará como evolución.
-- Puede haber tiendas en los centros. Odoo es una alternativa de integración por evaluar, no una dependencia aceptada.
+| Necesidad | Fuente vigente |
+| --- | --- |
+| Visión, usuarios, alcance comercial | [Producto](docs/product/context.md) |
+| Solicitudes, ocupación, espera, recurrencias, extensiones, configuración | [Reservas](docs/domain/reservations.md) |
+| Cuenta, calculadora de división, cobros y checkout | [Cuentas y pagos](docs/domain/accounts-payments.md) |
+| Límites técnicos, seguridad, stack, asistente de producto | [Arquitectura](docs/architecture/foundation.md) |
+| Exclusión temporal PostgreSQL | [ADR 0001](docs/adr/0001-booking-exclusion.md) |
+| Instrucciones y modos de trabajo | [AGENTS.md](AGENTS.md) |
+| Verificación y evolución del harness | [Validación](docs/engineering/validation.md) |
+| Incrementos y criterios del MVP | [Roadmap](docs/roadmap/foundation.md) |
 
-## Criterios de diseño
+El código y las pruebas acreditarán la implementación; las decisiones pendientes siguen identificadas en sus contratos. Actualizar únicamente la fuente propietaria de cada cambio. Git conserva los estados históricos.
 
-- La disponibilidad y sus conflictos son responsabilidad del servidor y de la base de datos; la UI no es el control de concurrencia.
-- Reserva, cargo comercial, pago, caja, venta e inventario tienen responsabilidades distintas.
-- Multi-tenant desde los casos de uso, autorización y persistencia; la empresa aportada por el cliente no concede acceso.
-- Las políticas aplicadas a una reserva deben conservarse al variar la configuración; registrar precio y condiciones vigentes al confirmar.
-- Estado de un pago recibido del proveedor y estado de una reserva no deben confundirse.
-- Se inicia con un monolito modular y una aplicación web responsive; no se promete operación offline completa ni aplicación nativa en el MVP.
-- Un agente principal por tarea, con pruebas proporcionales y sin subagentes por defecto.
+## Verificación disponible ahora
 
-## Stack: confirmado, candidato y diferido
+Desde la raíz, con Node.js 22 y Git:
 
-| Área | Propuesta | Estado |
-| --- | --- | --- |
-| Frontend | React + TypeScript | Dirección recomendada, compatible con la decisión del propietario |
-| API | Node.js + TypeScript | Dirección recomendada |
-| Base de datos | PostgreSQL | Aceptado para exclusión temporal ([ADR 0001](docs/adr/0001-booking-exclusion.md)) |
-| Acceso a SQL | Drizzle ORM con migraciones SQL explícitas cuando proceda | Candidato preferido |
-| Framework web | Vite/React o Next.js | Abierto: definir por necesidades del portal público/SEO |
-| Framework backend | Fastify o NestJS | Abierto: elegir la opción más simple que satisfaga los casos de uso |
-| Autenticación | Better Auth o proveedor gestionado, con membresías y permisos propios del servidor | Evaluación pendiente |
-| Cobros | Registro manual de pagos externos; Mercado Pago como candidato a checkout | Fondos directos al negocio; automatización pendiente |
-| ERP de tiendas | Odoo por integración opcional | Diferido; requiere análisis de operación, licencias y sincronización |
-| Redis, BullMQ, Realtime, Expo, orquestación de agentes | Sin decisión | No introducir hasta encontrar una necesidad concreta |
-| Harness | AGENTS.md conciso, contratos de dominio y pruebas de invariantes | Dirección aceptada |
+```sh
+node scripts/check-docs.mjs
+node --test scripts/check-docs.test.mjs
+```
 
-No instalar todas las dependencias de esta tabla por el hecho de aparecer aquí.
+El primer comando verifica destinos de enlaces Markdown locales inline; el segundo comprueba el propio verificador. No son pruebas de aplicación ni de PostgreSQL. Todavía no instalar dependencias por aparecer como candidatas en arquitectura.
 
-## Navegación
+## Siguiente incremento
 
-- [Producto, alcance y decisiones pendientes](docs/product/context.md)
-- [Límites e invariantes arquitectónicos](docs/architecture/foundation.md)
-- [Primeros incrementos verificables](docs/roadmap/foundation.md)
-- [Instrucciones para agentes](AGENTS.md)
-- [Plantilla de ADR](docs/adr/0000-template.md)
-
-## Siguiente entrega
-
-Cerrar políticas pendientes de solicitud, anticipos, cancelación y extensiones con el primer centro deportivo. Después crear una vertical completa: dueño configura una cancha, registra una reserva y una segunda solicitud simultánea sobre el mismo intervalo queda rechazada por PostgreSQL. La primera UI de agenda será funcional y responsive.
-
-No se ha instalado, compilado, probado ni desplegado código de aplicación en esta fase.
+Cerrar las decisiones pendientes de adjudicación, tiempos y permisos indicadas en los contratos. Construir la primera vertical operativa con React/TypeScript, Node/TypeScript y PostgreSQL: configurar una cancha, reservar desde recepción y demostrar exclusión concurrente real.
