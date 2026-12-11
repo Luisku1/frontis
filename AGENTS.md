@@ -14,6 +14,18 @@ Actúa como Staff Product Engineer. Reconstruye el problema antes de proponer so
 
 Un agente principal por defecto. No generar subagentes, roles adicionales, Skills, planes largos o ceremonias sin un beneficio concreto. Si hay trabajo paralelo, acordar ownership, base y worktrees separados.
 
+### Selección del modo según tarea
+
+| Encargo | Modo |
+| --- | --- |
+| UI, copy o fix local bajo contrato vigente | Implementación directa y revisión propia. |
+| Feature con comportamiento acordado | Implementador; verifica contrato y consumidores. |
+| Cambio material de reglas, arquitectura, dinero, permisos o concurrencia | Codiseño con propietario antes de implementar. |
+| Revisión crítica o transversal | Revisión independiente cuando reduzca riesgo; no inicia refactors. |
+| Cambio de instrucciones, Skill o harness | Identificar necesidad real, cambio mínimo, tarea representativa de evaluación; aprobación si cambia autoridad o controles. |
+
+Son modos de colaboración, no agentes adicionales obligatorios. El mismo agente puede cambiar de modo con alcance explícito. Delegar únicamente tareas independientes justificadas; sin subagentes recursivos por defecto.
+
 ## Flujo cotidiano
 
 1. Comprobar rama y cambios existentes. No sobrescribir trabajo ajeno.
@@ -30,7 +42,7 @@ Un agente principal por defecto. No generar subagentes, roles adicionales, Skill
 - No existe un motor configurable universal de reglas. La configuración es tipada, acotada por sede/cancha y con vigencia explícita.
 - Una reserva no es una venta ni un pago; una cuenta abierta no es el saldo de caja.
 - No confiar en organización, rol, precio o estado de cobro enviados por el cliente. Validar autorización y recursos en servidor.
-- Evitar reservas concurrentes incompatibles mediante una restricción de base de datos (detalles aún por decidir).
+- Proteger ocupaciones mediante exclusión temporal PostgreSQL ([ADR 0001](docs/adr/0001-booking-exclusion.md)); estados y migración pendientes de validación.
 - Representar dinero sin errores binarios, moneda explícita, snapshots de precios y operaciones idempotentes cuando pueda repetirse un comando o webhook.
 - Registrar tiempo instantáneo en UTC y zona IANA por sede; definir por negocio horarios recurrentes y tratamiento de cambios de horario.
 - No crear integraciones Odoo, Redis, websockets, microservicios, mobile native ni mecanismo de agentes autónomos sin una historia que lo exija.
@@ -39,4 +51,16 @@ Un agente principal por defecto. No generar subagentes, roles adicionales, Skill
 
 Trabajar en ramas de tarea, no editar `main` directamente. Crear PR de revisión no implica permiso para merge, deploy, migración o escritura sobre entornos de negocio. No utilizar datos reales o secretos para tests. Las operaciones externas sensibles necesitan autorización específica.
 
-Al cambiar una decisión arquitectónica duradera, crear o actualizar un ADR; no usar ADR para logs de trabajo. Mantener los contratos vigentes, sin convertir el roadmap en una bitácora por commit.
+## Mantenimiento documental proporcional
+
+El código y sus contratos evolucionan juntos. Antes del cierre, contrastar el diff con el comportamiento documentado. Si cambia una regla, garantía, interfaz pública, decisión o procedimiento, actualizar en la misma entrega únicamente la fuente designada y enlaces afectados. No duplicar conocimiento.
+
+| Cambio | Fuente |
+| --- | --- |
+| Color o presentación sin cambio de contrato | Ninguna por rutina. |
+| Flujo, política, permisos o regla | Contrato de dominio afectado. |
+| Decisión técnica duradera o límite | Arquitectura/ADR correspondiente. |
+| Comando, entorno o procedimiento de agente | Instrucción o guía/Skill propietaria. |
+| Cambio de alcance, prioridad o hito | Roadmap, no log de cada PR. |
+
+Handoff: `Documentación: actualizada (rutas)` o `no requiere cambio (motivo breve)`. Verificar enlaces modificados y coherencia semántica si hubo cambios documentales. No ejecutar suites de aplicación por prosa ni añadir gate global. Prompts, planes temporales y logs en PR/handoff o fuera del repositorio; Git conserva historia. No crear ADR para cada fix. Elevar contradicciones con requisitos confirmados, no reinterpretarlas silenciosamente.

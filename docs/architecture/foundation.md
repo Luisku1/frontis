@@ -7,7 +7,7 @@ Se define la **dirección y los invariantes**, no una instalación de paquetes n
 ### Stack de referencia y estado
 
 - React + TypeScript en web y Node.js + TypeScript en API: dirección preferida del proyecto.
-- PostgreSQL + Drizzle: primera elección por soporte SQL, transacciones y exclusión de intervalos. Antes de adoptar una versión del ORM, probar que las migraciones permiten SQL específico sin perder trazabilidad.
+- PostgreSQL e intervalos: aceptado ([ADR 0001](../adr/0001-booking-exclusion.md)); Drizzle candidato preferido, comprobar soporte de migraciones SQL específicas.
 - Monolito modular: una responsabilidad de negocio por módulo, con casos de uso y contratos claros. Puede contener web y API en un monorepo, pero Turborepo no es obligatorio.
 - Vite versus Next.js: decidir según SEO, portal público, autenticación y arquitectura de despliegue, no por popularidad.
 - Fastify versus NestJS: decidir según complejidad de casos de uso y equipo. No hace falta un framework de inyección de dependencias sin necesidad real.
@@ -39,23 +39,11 @@ No implementar un event bus, CQRS generalizado, microservicios o un framework de
 - Si hay apartados temporales, su expiración debe materializar un cambio de estado. Una condición SQL dependiente de `now()` no es sustituto de limpiar expirados.
 - Los intentos de pago requieren correlación e idempotencia; un pago confirmado tardíamente nunca debe sobreescribir otra reserva vigente.
 
-**Patrón SQL a validar en una migración, no DDL listo para producción:**
+La decisión y ejemplo SQL se mantienen en el [ADR 0001](../adr/0001-booking-exclusion.md). Confirmación, mantenimiento, recurrencias y extensiones compiten por la misma capacidad protegida. Solicitudes pendientes sin capacidad adjudicada no constituyen ocupación.
 
-```sql
-CREATE EXTENSION IF NOT EXISTS btree_gist;
--- Ejemplo conceptual: reemplazar estados, columnas y tipos al diseñar el modelo.
-ALTER TABLE booking
-  ADD CONSTRAINT no_overlap_per_court
-  EXCLUDE USING gist (
-    court_id WITH =,
-    tstzrange(starts_at, ends_at, '[)') WITH &&
-  )
-  WHERE (status IN ('confirmed', 'pending_payment', 'held'));
-```
+**I-BOOK-02: recurrencia coherente.** Una regla de calendario (lunes 22:00) no es por sí sola una reserva confirmada. Deben existir ocurrencias y una política explícita de conflictos, horizonte y cambios de hora. Ninguna ocurrencia elude I-BOOK-01. Cada visita se cobra por separado.
 
-No ejecutar ese DDL hasta definir el ciclo de vida y el tratamiento de intervalos bloqueados.
-
-**I-BOOK-02: recurrencia coherente.** Una regla de calendario (lunes 22:00) no es por sí sola una reserva confirmada. Deben existir ocurrencias y una política explícita de conflictos, horizonte y cambios de hora. Ninguna ocurrencia elude I-BOOK-01.
+**I-BOOK-03: extensión.** Ampliar el intervalo protegido en la misma frontera transaccional; un conflicto conserva el intervalo anterior. El reloj no concede capacidad. Distinguir ocupación autorizada, tiempo real y tiempo facturable. Cualquier modo continuo exige un límite efectivo y una política de disponibilidad futura.
 
 ## Configuración: flexible no significa arbitraria
 
@@ -65,7 +53,8 @@ Requisitos candidatos por organización/sede/cancha:
 - Horarios de apertura/cierre y excepciones.
 - Tarifa por cancha, y tarifas por franja/día solo cuando el negocio las necesite.
 - Política de cancelación con vigencia.
-- Modalidad de apartado: libre, anticipo obligatorio o pago completo, según reglas confirmadas.
+- Anticipo y cancelación: opciones tipadas del [contrato de producto](../product/context.md), valores por negocio, excepciones por cancha y requisito específico autorizado por reserva.
+- Duración e incrementos de reserva separados de facturación de sobretiempo.
 
 Preferir campos o registros tipados y reglas comprensibles. Resolver la configuración efectiva en servidor al crear la reserva y almacenar un snapshot de la tarifa, moneda y política aplicada. Cambiar precios o plazos no reescribe retroactivamente contratos confirmados.
 
@@ -74,19 +63,20 @@ Preferir campos o registros tipados y reglas comprensibles. Resolver la configur
 ## Cobros y cuentas
 
 - `Booking` reserva capacidad; `Charge` expresa un importe debido; `Payment` evidencia movimientos de dinero. No utilizar un campo `paid: true` como modelo financiero completo.
-- Un `Tab` o cuenta comercial puede agrupar renta y consumos. La distribución entre jugadores se representa como asignación de deuda/cargos; no confundirla con que varias personas abonen una cuenta conjunta.
-- Conservar montos en unidades menores enteras o decimal definido y moneda explícita. No usar `number` binario como autoridad de importes.
+- Una cuenta por visita/reserva agrupa renta, extensiones y consumos con un responsable; puede recibir abonos. Sin reparto de deuda por jugador. Liberar cancha no elimina saldo.
+- Importes en centavos enteros o decimal exacto y moneda explícita. Para cobrar por minuto calcular mediante razón exacta y redondear una vez por cargo, no cada minuto. Redondear duración y redondear dinero son decisiones independientes; un eventual redondeo a pesos debe conservar base y ajuste explícito.
 - Permitir pagos parciales, reintentos idempotentes, reversas explícitas y conciliación con proveedor.
 - Para checkout público, el retorno del navegador no confirma el pago. Verificar firma de webhook, consultar el recurso del proveedor y aplicar cambios idempotentes.
-- El beneficiario real de los fondos y modelo de comisiones del marketplace son decisiones abiertas; Mercado Pago ofrece modelos de checkout y split, pero no imponer OAuth de vendedores hasta elegir modelo comercial.
+- Fondos directos al negocio, suscripción separada y sin comisión inicial. Pago externo: registro por personal autorizado tras comprobar recepción, con importe, método, actor y momento. Diferenciar evidencia manual de verificación por proveedor. Si se integra checkout, correlacionar cuenta receptora, importe, moneda y evitar duplicidad de abonos.
 
 ## Interfaz operativa: trabajo frecuente antes que decoración
 
 La vista inicial del operador debe permitir:
 
 - Ver por cancha y hora: libre, reservada, en uso, pendiente de cobro o fuera de servicio.
-- Crear una reserva con pocos pasos, identificar responsable, editar/cancelar según política.
-- Abrir una cuenta, agregar consumo/cargo y cobrar sin perder el contexto del calendario.
+- Reserva directa desde agenda/acción rápida, responsable, canal, adelanto y edición/cancelación según política.
+- Bandeja de solicitudes con contacto restringido, folio, acciones aprobar/rechazar/pedir anticipo. Contactar no equivale a confirmar.
+- Iniciar/terminar visita, extender cuando haya capacidad, registrar renta/extras/consumos y cobros sin perder contexto de agenda.
 - Trabajar con teclado en recepción y con tacto en móvil/tablet.
 - Visualizar estado de sincronización y conflictos; no presentar una reserva como confirmada antes del commit.
 
@@ -94,7 +84,7 @@ No comprometer todavía drag-and-drop, realtime o un POS integral: validar prime
 
 ## Odoo y puntos de venta
 
-Reservas, precios de cancha, disponibilidad, cargos de renta y control de cobros deben pertenecer a Frontis. Odoo se evalúa como **integración opcional** para tiendas que lo justifiquen. Evitar dos fuentes de verdad para el mismo stock, ticket o pago. Investigar licenciamiento y restricciones de API según la edición de Odoo real del cliente antes de incluirlo en alcance.
+Reservas, precios de cancha, disponibilidad, cargos de renta y control de cobros deben pertenecer a Frontis. Odoo se evalúa como **integración opcional** para tiendas que lo justifiquen. Evitar dos fuentes de verdad para el mismo stock, ticket o pago. Evaluar edición, licencia, API y operación cuando una tienda lo necesite. Antes de construir inventario, estudiar patrones de movimientos y ajustes trazables de PioApp, sin trasladar Mongoose o V2 indiscriminadamente. Separar adaptadores de hardware del dominio.
 
 ## Validación mínima de la primera vertical
 
@@ -103,18 +93,20 @@ Reservas, precios de cancha, disponibilidad, cargos de renta y control de cobros
 - Canchas diferentes en el mismo intervalo: ambas permitidas.
 - Organización ajena: no consulta ni crea reserva.
 - Cambio de tarifa/configuración: reserva previa conserva condiciones aceptadas.
-- Error de persistencia o pago: no deja una confirmación ficticia ni duplica cargo.
+- Error de persistencia o confirmación sin capacidad: no deja una reserva ficticia.
+- Cuando entren extensiones: carrera extensión vs nueva reserva, solo una gana; conservar intervalo anterior si falla extensión.
+- Cuando entren pagos: registro único, distinguir manual de proveedor y tratar pago tardío sin sobreventa.
 - Test real con PostgreSQL para exclusión y transacciones; tests unitarios solo no acreditan carrera.
 
 Esas pruebas pertenecen a la primera vertical ejecutable; **no se ejecutaron en la fase documental**.
 
 ## Decisiones arquitectónicas aún por resolver
 
-1. Ciclo de vida de reserva, hold, anticipo, cancelación, no-show y reembolso.
-2. Políticas de periodicidad y conflictos.
-3. Emisor y destino de cobros: plataforma versus cuenta del centro.
-4. Identidad de usuarios, roles y cuentas invitadas.
-5. SEO del portal público, topología de web/API y despliegue.
-6. Alcance real del POS y relación con tiendas/Odoo.
+1. Estados, bloqueo/expiración de solicitudes, confirmación, no-show y devolución.
+2. Recurrencia, extensión continua o explícita, tiempo facturable y redondeo.
+3. Momento/proveedor de checkout y conciliación manual; fondos al negocio ya decididos.
+4. Identidad del personal, autorización y seguimiento seguro de invitados.
+5. SEO, topología web/API y despliegue.
+6. POS, reutilización, hardware y Odoo.
 
 Registrar ADR cuando se apruebe cada decisión duradera, no por cada respuesta o tarea.

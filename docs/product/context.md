@@ -2,80 +2,74 @@
 
 ## Visión
 
-Plataforma para dueños y operadores de canchas deportivas: disponibilidad, reservas, cobro de renta, consumos y operación diaria desde web responsive. Posteriormente, los jugadores podrán encontrar canchas y partidos abiertos, reservar y participar en la comunidad.
+SaaS para dueños y operadores de centros deportivos: disponibilidad, reservas, renta, cuentas y operación diaria desde web responsive. Frontis aloja páginas públicas de cada negocio y monetiza mediante suscripción mensual. Posteriormente, los jugadores podrán descubrir canchas y organizar partidos. Los prospectos tienen configuraciones distintas de frontón, squash y frontball; sus procedimientos reales necesitan validación.
 
-La primera cancha interesada es el contexto comercial para validar el MVP. **Todavía no se han documentado sus procedimientos reales**, por lo que la visión completa no constituye compromiso para la primera versión.
+## Requisitos confirmados
 
-## Requisitos confirmados por el propietario (2026-12-01)
+- Exclusión de ocupaciones incompatibles por cancha incluso bajo concurrencia, respaldada por PostgreSQL e intervalos temporales.
+- Gestión multidispositivo: agenda, reservas directas desde recepción para solicitudes externas (teléfono, WhatsApp, presencial), solicitudes públicas y cobros.
+- Reserva pública sin exigir cuenta de jugador. Sin anticipo confirmado, necesita aprobación de un encargado. Este puede exigir adelanto en una solicitud concreta, aun si la política ordinaria no lo pide.
+- Configuración por negocio/sede/cancha: ubicación, horarios, tarifas, duración (incluidas medias horas), cancelación y anticipo.
+- Horario recurrente semanal; se paga cada visita, no una mensualidad de cancha.
+- Extender uso cuando la capacidad lo permite. Configurar facturación de sobretiempo por minuto, media hora u hora; falta cerrar redondeo y modo de tiempo continuo.
+- Una cuenta por visita/reserva con un responsable, renta, extensiones y eventualmente consumos. Sin conciliación de deuda por jugador.
+- El negocio recibe los fondos directamente. El gestor verifica y registra pagos externos (p. ej. Mercado Pago, transferencia, efectivo). Frontis no centraliza fondos ni cobra comisión inicial. Checkout integrado sigue como capacidad separada por priorizar.
+- POS/inventario según necesidad; evaluar aprendizajes de PioApp, hardware y Odoo sin comprometer una integración.
 
-| Necesidad | Contrato de intención, no implementación |
+## Personas y dominios
+
+Propietario configura y supervisa. Recepción/caja gestiona reservas, solicitudes, extensiones y cobros según permisos. Cliente responsable solicita con contacto y paga la cuenta. Jugador participa sin deuda individual. Administración Frontis gestiona suscripción y soporte sin acceso irrestricto por defecto. Matriz de permisos pendiente.
+
+| Dominio | Responsabilidad |
 | --- | --- |
-| Exclusividad | Ninguna pareja de reservas vigentes de la misma cancha puede ocupar intervalos superpuestos, aunque se creen simultáneamente |
-| Políticas | El negocio configura horarios, ubicación, tarifa de cada cancha, plazo de cancelación y reserva con/sin anticipo |
-| Operador | Agenda y acciones claras para visualizar ocupación, gestionar reservas, ventas y cobros en múltiples dispositivos |
-| Recurrencia | Posibilidad de reservar un horario recurrente, p. ej. lunes a las 22:00 |
-| Cuentas | El costo de cancha y consumos pueden registrarse en una cuenta compartida o asignarse a jugadores, con liquidación al terminar |
-| Pagos online | Experiencia pública para apartar y pagar según política, con pasarela |
-| Tiendas | Puede existir comercio dentro de la sede; Odoo es una alternativa planteada para su gestión |
+| Identidad y membresía | Usuarios, acceso a organización/sede |
+| Sedes y canchas | Ubicación, horarios base, recurso físico |
+| Políticas y precios | Condiciones vigentes y aplicadas |
+| Reservas y ocupación | Solicitudes, confirmación, bloqueos, recurrencias y extensiones |
+| Cuentas y cargos | Renta, extras y consumos; un responsable |
+| Pagos | Abonos manuales o verificados por proveedor, correcciones y devoluciones |
+| POS e inventario | Ventas, existencias, caja y movimientos trazables cuando entren en alcance |
 
-## Personas y canales
+## Configuraciones candidatas (por validar)
 
-- **Propietario / administrador del centro:** configura sede, canchas, políticas y supervisa ocupación y finanzas.
-- **Personal de recepción / caja:** reserva, inicia y termina atención, registra consumo, pagos y cancelaciones según permisos.
-- **Cliente organizador:** solicita una reserva, posiblemente recurrente, y recibe confirmación.
-- **Jugador / participante:** puede pagar una parte o consumo propio; el alcance de su autenticación está pendiente.
-- **Administración de Frontis:** gestiona suscripción y soporte sin adquirir por defecto acceso irrestricto a los datos de cada negocio.
+Valores por defecto del negocio y excepciones por cancha. Ubicación/zona horaria pertenecen a sede, tarifa/duración/incremento a cancha. Exigir anticipo por caso no autoriza reducir un requisito obligatorio sin permiso explícito.
 
-Los roles son hipótesis de producto para especificar una matriz de permisos; no representan todavía tablas ni grants aceptados.
+| Política | Opciones propuestas |
+| --- | --- |
+| Anticipo | Ninguno (aprobación humana), fijo, porcentaje o pago completo |
+| Confirmación | Manual sin pago confirmado; automática tras verificación solo si se acuerda y habilita |
+| Cancelación | Plazo antes del inicio, devolución total/parcial o retención del adelanto, excepción autorizada con motivo |
+| Reserva | Duración mínima e incrementos de inicio/duración, p. ej. 30 o 60 min |
+| Tiempo extra | Permitir/deshabilitar; minuto exacto o bloques de 30/60 min; dirección de redondeo y tolerancia explícitas |
+| Dinero | MXN; precisión de centavos incluso cuando la tarifa sea entera |
 
-## Límites de dominio que conservaremos
+Guardar condiciones acordadas; cambios posteriores de políticas no reescriben reservas confirmadas.
 
-| Dominio | Es responsable de | No debe confundir |
-| --- | --- | --- |
-| Identidad y membresía | Usuarios, acceso a organizaciones/sedes, autorizaciones | Acceso por poseer un ID de sede |
-| Sedes y canchas | Ubicación, horarios base, recursos físicos | Reserva como propiedad permanente de la cancha |
-| Políticas y precios | Reglas vigentes, tarifas y modalidades de apartado | Recalcular silenciosamente reservas ya confirmadas |
-| Reservas | Ocupación temporal, bloqueos de mantenimiento, recurrencias y cambios de estado | Pago aprobado o ticket como sinónimos de confirmación |
-| Cuentas y cargos | Responsabilidad de pago, renta, consumos y reparto entre participantes | Suma de pagos como monto originalmente debido |
-| Pagos | Intentos, confirmaciones, devoluciones, conciliación, webhooks | Redirección exitosa como prueba de pago |
-| POS e inventario futuro | Ventas, productos, existencias, caja y sus causas | Reserva como factura o ajuste directo de existencias |
+## Recorridos
 
-## Primer recorrido candidato: reserva interna
+### Reserva directa del gestor
+Desde agenda o acción rápida: seleccionar cancha/intervalo, responsable existente o nuevo, contacto, origen, tarifa, anticipo y notas opcionales. Registrar confirmación o pendiente según política. La aprobación por gestor no elude un anticipo obligatorio. Un conflicto no adjudica capacidad.
 
-1. El dueño configura sede, zona horaria y una cancha.
-2. Define una tarifa y política de cancelación/anticipo para esa cancha.
-3. El operador elige una fecha y un intervalo, identifica al cliente y consulta disponibilidad.
-4. El servidor determina la política vigente, congela las condiciones aceptadas y crea la reserva si la base de datos admite el intervalo.
-5. Ante dos solicitudes simultáneas incompatibles, **solo una queda vigente**; la otra recibe un conflicto claro y opciones de otro horario.
-6. La agenda muestra reservas y ocupación, separando monto debido, pagos recibidos y saldo.
+### Solicitud pública
+Consultar horarios, nombre, teléfono y condiciones. Enviar solicitud con folio y estado pendiente cuando no exista anticipo confirmado. Bandeja del encargado con contacto restringido y acciones aprobar, rechazar o pedir adelanto; llamar o abrir WhatsApp es una ayuda, no confirmación del sistema. Comunicar decisión al cliente por medio acordado. Confirmar verifica exclusión. Seguimiento mediante referencia no predecible y controles de abuso; sin cuenta obligatoria. No exponer contactos a otros clientes/tenants.
 
-Este recorrido permite un primer piloto **sin prometer todavía checkout público, reparto por jugador ni POS completo**. Esas capacidades entran cuando sus decisiones se cierren.
+### Visita y extensión
+Registrar inicio/fin real, ocupación autorizada y tiempo facturable como conceptos distintos. Extensión explícita transaccional cuando hay capacidad. Reloj continuo candidato: requiere límite efectivo de disponibilidad/cierre y protección ante solicitudes simultáneas. No basta un temporizador del navegador. Liberar cancha no elimina deuda.
 
-## Hipótesis de evolución, no obligaciones del primer vertical
+### Recurrencia
+Una serie semanal genera ocupaciones con horizonte explícito, conflicto y excepciones; cada visita tiene su cuenta. No bloquear indefinidamente mediante una regla invisible a disponibilidad.
 
-- Reserva pública con checkout alojado, confirmación por webhook e idempotencia.
-- Reglas de reserva recurrente y administración de excepciones.
-- Cuenta de cancha compartida, subcuentas por jugador y múltiples formas de pago.
-- POS de tienda, caja, inventario y posible integración con Odoo.
-- Portal de descubrimiento, partidos públicos y experiencia móvil nativa si la adopción lo requiere.
+## Decisiones pendientes
 
-## Decisiones que el propietario debe cerrar antes de implementar los módulos relevantes
+| Prioridad | Decisión |
+| --- | --- |
+| P0 | ¿Solicitud sin adelanto no vinculante o bloqueo temporal? Plazo de expiración. |
+| P0 | ¿Anticipo verificado confirma automáticamente o siempre decide el encargado? Medio de comunicación al cliente. |
+| P0 | Cancelación, devolución/retención, no-show y autoridad de excepciones. |
+| P0 | Horarios/duraciones del piloto, permisos y autenticación del personal. |
+| P1 | Extensión explícita vs continua, tolerancia, redondeo y límite de ocupación. |
+| P1 | Recurrencia: horizonte, renovación, conflicto y cancelación de visita/serie. |
+| P1 | Momento del checkout integrado frente a solicitud pública y registro manual. |
+| P2 | POS, caja, inventario, hardware, Odoo, facturación, marketplace y SEO. |
 
-| Prioridad | Decisión | Por qué importa |
-| --- | --- | --- |
-| P0 | Deporte del primer cliente, duración mínima y granularidad de los horarios | Define intervalos, turnos y UX de agenda |
-| P0 | ¿Una reserva sin anticipo se confirma o requiere aprobación humana? | Determina cuándo se bloquea la cancha |
-| P0 | Reserva pagada en línea: ¿cuánto dura un bloqueo pendiente y qué pasa si llega pago después de expirar? | Evita doble venta y dinero sin reserva |
-| P0 | Cancelación: ¿quién puede cancelar, cómo afecta anticipos y cuál es el plazo? | Define permisos, refunds y condiciones congeladas |
-| P0 | ¿Quién recibe el dinero online: cada centro con su cuenta o Frontis como cobrador? | Determina integración, conciliación y obligaciones |
-| P1 | Recurrencia: ¿hasta cuándo se repite y qué hacer ante conflictos o festivos? | Serie, ocurrencias, disponibilidad futura y DST |
-| P1 | Cuenta de jugadores: ¿deuda individual o solo división voluntaria del total? | Afecta estructura de cargos y pagos parciales |
-| P1 | Inventario y caja necesarios en la primera cancha | Decide el POS MVP y si la tienda puede esperar |
-| P2 | Flujo real del personal, roles, emisión de comprobantes y horarios de cierre | UX operativa, permisos, estados y auditoría |
-| P2 | Marketplace público y SEO en el primer lanzamiento | Determina necesidades reales de renderizado y framework web |
-
-Las decisiones pendientes **no autorizan suposiciones silenciosas**. Para avanzar con un primer prototipo técnico se pueden utilizar datos sintéticos y reglas explícitamente provisionales que no creen compromisos comerciales.
-
-## Fuera de compromiso actual
-
-Móvil nativo, offline completo, contabilidad fiscal, facturación CFDI, marketplaces de jugadores, sincronización con Odoo, videoconferencia y motor universal de reglas configurables.
+No inventar reglas productivas. Prototipos pueden usar fixtures expresamente provisionales. Fuera del compromiso inicial: reparto por jugador, ERP integral, sincronización Odoo, contabilidad fiscal, móvil nativo, offline completo y marketplace.
