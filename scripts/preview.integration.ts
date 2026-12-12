@@ -23,7 +23,7 @@ async function capture(page: Page, name: string) {
 }
 
 test('consulta aislada del build · agenda, cuenta, calculadora y seguimiento privado', async t => {
-  const {pool,orgId,slug,booking} = await fixture(t);
+  const {pool,orgId,slug,booking,terms} = await fixture(t);
   const api = Fastify();
   const secret = randomBytes(32).toString('hex');
   let ready = false;
@@ -64,6 +64,12 @@ test('consulta aislada del build · agenda, cuenta, calculadora y seguimiento pr
     ...booking,orgId,date,name:appointment,advance:10000,method:'cash',
   });
   await command(pool,user,randomUUID(),{orgId,id,version:1,action:'extend',minutes:10});
+  const holiday = new Date(Date.parse(date)+7*86400000).toISOString().slice(0,10);
+  const second = await command(pool,user,randomUUID(),{orgId,...terms,name:'Frontón 2'});
+  const third = await command(pool,user,randomUUID(),{orgId,...terms,name:'Squash',rate:25000});
+  await command(pool,user,randomUUID(),{...booking,courtId:second.id,orgId,date,action:'series',start:'11:00',
+    name:'Grupo semanal',omit:[holiday]});
+  await command(pool,user,randomUUID(),{...booking,courtId:third.id,orgId,date,action:'block',start:'12:00',reason:'Cierre local'});
   const {token} = await requestSlot(pool,secret,slug,randomUUID(),{
     ...booking,date,action:'request',start:'13:00',name:guest,contact,
   });
@@ -134,6 +140,20 @@ test('consulta aislada del build · agenda, cuenta, calculadora y seguimiento pr
     await dialog.getByText('Pendiente · Anticipo $0.00 MXN').waitFor();
     assert.equal(await dialog.getByRole('link',{name:contact}).getAttribute('href'),`tel:${contact}`);
     await capture(desk,'a2-bandeja');
+    await desk.keyboard.press('Escape');
+    step = 'serie semanal';
+    await desk.getByRole('button',{name:'Series',exact:true}).click();
+    await desk.getByRole('heading',{name:'Grupo semanal'}).waitFor();
+    await desk.getByText(`Fechas omitidas · ${holiday}`).waitFor();
+    await capture(desk,'a5-serie');
+    await desk.getByRole('button',{name:'Cancelar serie',exact:true}).click();
+    await dialog.getByText(/Se conservan el historial/).waitFor();
+    await desk.keyboard.press('Escape');
+    await desk.getByRole('button',{name:'Agenda',exact:true}).click();
+    await desk.getByText('Fuera de servicio',{exact:true}).waitFor();
+    await desk.getByText('Grupo semanal',{exact:true}).waitFor();
+    await desk.getByText('Grupo semanal',{exact:true}).evaluate(el=>el.scrollIntoView({block:'center'}));
+    await capture(desk,'a5-agenda');
     await desk.close();
 
     step = 'seguimiento móvil';
