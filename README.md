@@ -1,46 +1,36 @@
 # Frontis
 
-SaaS multinegocio para administrar centros deportivos: reservaciones de canchas y operación de punto de venta desde una misma plataforma.
+SaaS para operar centros deportivos y, progresivamente, descubrir canchas y organizar partidos. Frontis aloja la página de reservas de cada negocio y monetiza inicialmente mediante una suscripción mensual. El negocio recibe directamente los fondos de sus clientes.
 
-## Estado
+**Estado:** cimentación de producto, dominio y harness. No existe todavía una aplicación web/API ejecutable. El MVP incluye agenda de recepción, reserva pública, aprobación, pago online y operación básica de visitas. No es un ERP ni un marketplace completo.
 
-Proyecto en cimentación. Antes de implementar funcionalidades se documentarán alcance, límites de dominio y decisiones de arquitectura.
+## Fuentes designadas
 
-## Principios
+| Necesidad | Fuente vigente |
+| --- | --- |
+| Visión, usuarios, alcance comercial | [Producto](docs/product/context.md) |
+| Solicitudes, ocupación, espera, recurrencias, extensiones, configuración | [Reservas](docs/domain/reservations.md) |
+| Cuenta, calculadora de división, cobros y checkout | [Cuentas y pagos](docs/domain/accounts-payments.md) |
+| Límites técnicos, seguridad, stack, asistente de producto | [Arquitectura](docs/architecture/foundation.md) |
+| Exclusión temporal PostgreSQL | [ADR 0001](docs/adr/0001-booking-exclusion.md) |
+| Instrucciones y modos de trabajo | [AGENTS.md](AGENTS.md) |
+| Verificación y evolución del harness | [Validación](docs/engineering/validation.md) |
+| Incrementos y criterios del MVP | [Roadmap](docs/roadmap/foundation.md) |
+| Encargo inicial del agente, H0 y Bloque A | [Plan de implementación inicial](docs/roadmap/initial-delivery.md) |
 
-- Reservaciones, ventas, caja e inventario son dominios distintos, aunque colaboran.
-- Una reserva no es una venta. Pueden relacionarse sin compartir ciclo de vida.
-- Arquitectura inicial: monolito modular dentro de un monorepo.
-- TypeScript de extremo a extremo y contratos explícitos.
-- Multi-tenant desde el modelo y la autorización, no como adaptación posterior.
-- PWA preparada para evolución offline; el MVP no promete operación offline completa.
-- Todo cambio debe preservar trazabilidad financiera y de inventario.
+El código y las pruebas acreditarán la implementación; las decisiones pendientes siguen identificadas en sus contratos. Actualizar únicamente la fuente propietaria de cada cambio. Git conserva los estados históricos.
 
-## Stack base propuesto
+## Verificación disponible ahora
 
-- Monorepo: pnpm + Turborepo
-- Web: Next.js, React, Tailwind CSS y shadcn/ui
-- Datos de cliente: TanStack Query
-- Formularios: React Hook Form + Zod
-- API: NestJS sobre Fastify
-- Contrato: REST + OpenAPI
-- Persistencia: PostgreSQL administrado con Supabase y Drizzle ORM
-- Servicios: Supabase Auth, Realtime y Storage
-- Procesamiento asíncrono: Redis + BullMQ cuando el caso de uso lo justifique
-- Pagos: Mercado Pago México
-- Calidad: Vitest, Playwright y Testcontainers
-- Observabilidad: Sentry y OpenTelemetry
-- Móvil: Expo como evolución futura
+Desde la raíz, con Node.js 22 y Git:
 
-El stack queda sujeto a ADR antes de introducir cada dependencia.
+```sh
+node scripts/check-docs.mjs
+node --test scripts/check-docs.test.mjs
+```
 
-## Documentación
+El primer comando verifica destinos de enlaces Markdown locales inline; el segundo comprueba el propio verificador. No son pruebas de aplicación ni de PostgreSQL. Todavía no instalar dependencias por aparecer como candidatas en arquitectura.
 
-- [Contexto de producto](docs/product/context.md)
-- [Arquitectura inicial](docs/architecture/foundation.md)
-- [Plan de cimentación](docs/roadmap/foundation.md)
-- [Reglas para agentes](AGENTS.md)
+## Siguiente incremento
 
-## Desarrollo local
-
-El scaffolding ejecutable se agregará en la siguiente etapa, después de cerrar el alcance del primer vertical. Esto evita crear infraestructura ficticia o dependencias prematuras.
+Ejecutar primero H0 del [plan de implementación inicial](docs/roadmap/initial-delivery.md), que prepara y verifica el harness mínimo. Detenerse para revisión independiente; la autorización de H0 no autoriza iniciar el Bloque A. Tras aprobación explícita, construir las unidades funcionales acotadas del plan. Los demás trabajos ordinarios siguen las reglas de AGENTS.md, no este programa temporal.

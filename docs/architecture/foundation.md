@@ -1,63 +1,62 @@
-# Cimentación de arquitectura
+# Frontis — Cimentación arquitectónica
 
-## Decisión inicial
+Dirección y límites, no instalación de paquetes. Las reglas comerciales viven en [reservas](../domain/reservations.md) y [cuentas y pagos](../domain/accounts-payments.md). La garantía PostgreSQL está aceptada en [ADR 0001](../adr/0001-booking-exclusion.md).
 
-Frontis partirá como monolito modular en un monorepo. La unidad de despliegue puede separarse entre web y API, pero las reglas de negocio permanecen organizadas por dominio y no por capa técnica global.
+## Stack de referencia
 
-## Topología objetivo
+| Componente | Decisión / candidato |
+| --- | --- |
+| Web | React + TypeScript; Vite candidato preferido para primera vertical, Next.js si los requisitos públicos de SEO/renderizado lo justifican |
+| API | Node.js + TypeScript; Fastify candidato preferido; NestJS si módulos/DI aportan beneficio comprobado |
+| Persistencia | PostgreSQL aceptado; Drizzle preferido, probar migraciones con SQL específico |
+| Autenticación | Better Auth candidato; comparar integración y manejo de sesiones con proveedor gestionado. Una sola autoridad de membresías y permisos |
+| Repositorio | Monolito modular; web/API pueden convivir en un repo, sin Turborepo obligatorio |
+| Pagos | Mercado Pago confirmado; Checkout Pro alojado como modalidad preferida, familia de API y vinculación de vendedores por validar |
+| Diferidos | Redis, BullMQ, realtime, Odoo, Expo, microservicios, runtime de asistentes propios y paquetes compartidos prematuros |
+
+No instalar tecnologías por aparecer en la tabla. La decisión concreta del framework, auth y despliegue se registra cuando se elige y se valida el primer recorrido.
+
+## Dependencias
 
 ```text
-apps/
-  web/          # Next.js: experiencia web y BFF sólo si se documenta
-  api/          # NestJS/Fastify: casos de uso, autorización y contratos
-packages/
-  contracts/    # Esquemas y tipos públicos sin lógica de infraestructura
-  database/     # Esquema, migraciones y adaptadores de persistencia
-  config/       # Configuración compartida de tooling
-  ui/           # Componentes visuales reutilizables, sin reglas de negocio
-docs/
-  adr/          # Decisiones duraderas
+UI -> contrato HTTP -> controller/route -> caso de uso
+                                           |-> reglas de dominio
+                                           |-> persistencia / transacción
+                                           |-> adaptador externo, fuera de la transacción
 ```
 
-Los módulos de dominio vivirán primero dentro de la API. Sólo se extraerán como paquetes cuando exista un consumidor o límite real que lo justifique.
+El transporte interpreta y valida entradas; el caso de uso aplica autorización efectiva y coordina la operación. Las reglas de dominio no dependen de HTTP, React ni SDK del proveedor. Los servicios no importan controladores; módulos se comunican por operaciones públicas, no por detalles internos. UI no decide dinero ni autorización. Reutilizar componentes y contratos sin un framework CRUD universal ni cinco capas para una lectura sencilla.
 
-## Reglas transversales
+Al existir dos módulos o una frontera real, hacer comprobable su dirección mediante lint o prueba estructural de imports; empezar prohibiendo aplicación/dominio -> transporte y dominio -> infraestructura. Resolver imports reales (incluidos alias), no solo buscar una palabra. La garantía inter-módulo debe permitir interfaces públicas legítimas. No crear un checker vacuo antes del scaffold.
 
-### Multi-tenancy
+## Invariantes transversales
 
-- El contexto de organización se resuelve en servidor desde una membresía autenticada.
-- Toda consulta operativa queda delimitada por organización; la sede es un límite adicional.
-- Índices y restricciones incluyen el tenant cuando la unicidad es local.
-- Las pruebas deben intentar acceso cruzado entre tenants.
+- **I-TENANT-01:** el servidor deriva contexto efectivo de identidad y membresía, verifica pertenencia de sede/cancha/reserva/cuenta y referencias relacionadas. Un ID o rol aportado por cliente no otorga autoridad. Restricciones y claves foráneas refuerzan integridad tenant. Rutas públicas exponen datos mínimos, no contactos ajenos.
+- **I-BOOK-01:** toda adjudicación efectiva comparte la restricción de exclusión PostgreSQL. Intervalos semiabiertos, fin posterior a inicio, identidad inequívoca por cancha; mantenimiento, alta, extensión y ocurrencias compiten por la misma capacidad. Solicitudes sin retención no ocupan.
+- **I-BOOK-02:** horizonte recurrente coherente con disponibilidad publicada; materialización idempotente, conflicto explícito, no reservas invisibles.
+- **I-BOOK-03:** extensión no concede capacidad por reloj ni invade una reserva existente. Distinguir horario autorizado y uso físico; conservar el intervalo anterior si la escritura falla. El cierre operativo acredita entrega; la falta de cierre en una visita vencida deja sujeta a confirmación la siguiente adjudicación afectada, conforme al [contrato de reservas](../domain/reservations.md). La exclusión SQL no detecta presencia física: coordinar esa decisión y cierre por cancha, sin degradar reservas ya confirmadas.
+- **I-CONF-01:** políticas tipadas y vigencia. Guardar condiciones aceptadas y permitir cambios solo por actores autorizados.
+- **I-PAY-01:** importes exactos, autoridad del servidor, correlación y aplicación única del efecto. Idempotencia en comandos reintentables y eventos externos. Separar pago, deuda y ocupación. No mantener transacción abierta mientras se consulta al proveedor.
+- **I-SESSION-01:** sesión y alcance capturado por operación; cambio de sede/identidad no debe mezclar datos, borradores ni resultados. No inventar logout, recuperación o revocación propios sin evaluar auth.
 
-### Dinero
+Los casos de uso que afectan varios dominios deben tener una frontera explícita para efectos inseparables. No universalizar transacciones/receipts ni adoptar event sourcing. Persistir instantes UTC, zona IANA de sede para reglas locales y recurrencia; no sumar semanas UTC para sustituir horario local.
 
-- Importes en unidades menores enteras o tipo decimal definido.
-- Moneda explícita.
-- Pagos y webhooks idempotentes.
-- Ventas cerradas no se reescriben: se corrigen con eventos o documentos compensatorios.
+## UX y lectura/escritura
 
-### Tiempo y reservaciones
+Agenda y captura operativa primero. Separar estado remoto de formularios/borradores. La UI puede indicar solicitud en curso, pero no afirmar reserva confirmada antes de resultado del servidor. Ante respuesta incierta, consultar estado usando identidad estable antes de reenviar un comando que puede duplicar efectos. No incorporar una cola offline ni todo el protocolo V2 de PioApp de antemano.
 
-- Instantes persistidos en UTC.
-- Zona horaria IANA por sede.
-- La prevención de doble reserva debe apoyarse en una garantía transaccional de base de datos, no sólo en una consulta previa.
-- Políticas de cancelación y tolerancia son configuración versionable.
+Navegador real para flujos críticos; tacto, teclado, accesibilidad y continuidad del contexto. No sustituir QA física por jsdom. Consultar guía web especializada para necesidades reales de plataforma y compatibilidad; no instalar Skills externas globalmente por rutina.
 
-### Inventario y caja
+## Asistente de gestión de producto (futuro)
 
-- Existencias derivadas de movimientos.
-- Cada movimiento registra causa, actor, sede y referencia.
-- Los cierres de caja son snapshots auditables; ajustes posteriores quedan separados.
+No confundir el asistente operativo del negocio con los agentes de desarrollo. Diseñar casos de uso reutilizables para que una futura API de herramientas sirva al titular, con autoridad del servidor y los mismos invariantes que la UI. Las herramientas pueden consultar agenda y solicitudes, preparar una reserva o extensión, calcular cotización y, con autorización explícita, confirmar/cancelar. Credenciales por titular/tenant, revocables, alcance y ambiente identificados; revalidar permisos en cada llamada y auditar actor, operación y resultado.
 
-## Integraciones
+Primera capacidad futura: lectura y preparación de acciones; cualquier escritura sensible requiere una política de confirmación humana y autorización del dominio. No exponer SQL, una API administrativa genérica, secretos, bypass de espera o acceso cruzado. El modelo no decide disponibilidad, valida pagos ni asigna privilegios. Versionar contratos de herramientas cuando existan. No crear MCP, runtime, orquestador ni integración con IA para el MVP por anticipación.
 
-Supabase, Mercado Pago, Redis y otros proveedores se conectan detrás de adaptadores. El dominio no depende de SDKs externos. Todo webhook conserva identificador del proveedor, estado de procesamiento e historial de reintentos.
+## Inventario y hardware
 
-## ADR requeridos antes del scaffolding completo
+Cuando haya una necesidad real, evaluar patrones reutilizables de PioApp (movimientos trazables, precios históricos, ajustes, idempotencia), no copiar Mongoose ni mutaciones V2. Mantener propiedad de cada saldo/stock/ticket, evitar doble fuente de verdad con Odoo. Adaptadores de hardware separados del dominio, integración según equipo real.
 
-1. Estrategia de autenticación y autorización multi-tenant.
-2. Garantía de exclusión para horarios.
-3. Modelo monetario e impuestos.
-4. Despliegue inicial y ambientes.
-5. Estrategia de contratos entre web y API.
+## Verificación
+
+Los criterios del dominio y [validación](../engineering/validation.md) gobiernan evidencia. Las pruebas unitarias no acreditan exclusión PostgreSQL ni pagos reales. Aislamiento por tenant, restricciones y carreras requieren integración real pertinente. No declarar soporte productivo por documentación o por el checker de enlaces.
