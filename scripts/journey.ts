@@ -89,7 +89,9 @@ async function booking(page: Page) {
   await button(page, 'Día siguiente').click();
   await label(page, 'Filtrar cancha').selectOption({label: court});
   await page.getByText(name, {exact:true}).click();
-  await page.getByRole('dialog').getByText(/350\.00/).waitFor();
+  const details = page.getByRole('dialog');
+  await details.getByText('Saldo $350.00 MXN',{exact:true}).waitFor();
+  await details.getByText('Total $350.00 · Pagado $0.00',{exact:true}).waitFor();
   await capture(page, 'a1-reserva');
   step = 'A1 · cancelar y comprobar liberación';
   await button(page, 'Cancelar reserva').click();
