@@ -41,9 +41,13 @@ export type Court = {
 export type Booking = {
   id: string; courtId: string; start: string; end: string; minutes: number;
   name: string; contact: string; channel: string; notes: string; price: number;
-  status: 'confirmed' | 'active' | 'closed' | 'block' | 'hold'; version: number; seriesId: string | null;
+  status: 'confirmed' | 'active' | 'closed' | 'block' | 'hold'; version: number; seriesId: string | null; incident: boolean;
 };
-export type Agenda = { venues: Venue[]; courts: Court[]; bookings: Booking[]; today: string; horizon: number };
+export type Inquiry = {
+  id: string; courtId: string; name: string; contact: string; date: string; start: string; minutes: number;
+  status: 'pending' | 'waiting' | 'deposit'; deposit: number; version: number; createdAt: string;
+};
+export type Agenda = { venues: Venue[]; courts: Court[]; bookings: Booking[]; requests: Inquiry[]; today: string; horizon: number };
 export type Workspace = {
   user: User; membership: Membership; data: Agenda; venue?: Venue; day: string;
   command: (key: string, action: string, values: object, notice: string) => Promise<{id: string}>;
@@ -62,6 +66,14 @@ export function cents(value: string) {
 export function dateIn(zone: string) {
   return new Intl.DateTimeFormat('sv-SE', { timeZone: zone }).format(new Date());
 }
+
+export function hourIn(zone: string) {
+  return new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', minute: '2-digit' }).format(new Date());
+}
+
+export const time = (minutes: number) =>
+  `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+export const minutes = (hhmm: string) => Number(hhmm.slice(0,2)) * 60 + Number(hhmm.slice(3,5));
 
 export function shiftDay(day: string, count: number) {
   const date = new Date(`${day}T12:00:00Z`);

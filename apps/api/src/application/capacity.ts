@@ -8,6 +8,12 @@ export type Court = typeof courts.$inferSelect & { zone: string; horizon: number
 export type Booking = typeof bookings.$inferSelect;
 export const pilot = { horizon: 60, holdMinutes: 15 };
 
+export async function verifyDelivery(db: Tx,court: Court,starts: Date,now: Date) {
+  if (starts.getTime() > now.getTime()+court.step*60000) return;
+  const old = await db.query("SELECT 1 FROM bookings WHERE court_id=$1 AND status='active' AND ends<=$2",[court.id,now]);
+  ensure(!old.rowCount, 'Falta verificar la entrega de la visita anterior.',409,'DELIVERY');
+}
+
 export async function lockCourt(db: Tx, actor: Actor, courtId: string): Promise<Court> {
   const [court] = await drizzle(db).select().from(courts)
     .where(and(eq(courts.id, courtId), eq(courts.orgId, actor.org))).for('update');
@@ -82,6 +88,7 @@ export async function configure(db: Tx, actor: Actor, input: Input) {
 export async function allocate(db: Tx, actor: Actor, court: Court, input: Input, now: Date, kind = 'confirmed') {
   const slot = await interval(db, court, input, now);
   const block = kind === 'block';
+  if (!block) await verifyDelivery(db,court,slot.starts,now);
   const details = block ? {name:'Fuera de servicio',notes:text(input.reason,200),contact:'',channel:'desk'} : person(input);
   const price = block ? 0 : rent(court.rate,slot.minutes);
   const [booking] = await drizzle(db).insert(bookings).values({
@@ -119,6 +126,7 @@ export async function amend(db: Tx, actor: Actor, input: Input, now: Date) {
     await db.query("UPDATE bookings SET status='cancelled',version=version+1 WHERE id=$1",[b.id]);
   } else {
     const slot = await interval(db,court,input,now);
+    await verifyDelivery(db,court,slot.starts,now);
     await drizzle(db).update(bookings).set({ ...person(input), starts:slot.starts, ends:slot.ends, originalEnd:slot.ends,
       price:rent(b.policy.rate,slot.minutes),version:sql`version + 1` }).where(eq(bookings.id,b.id));
   }

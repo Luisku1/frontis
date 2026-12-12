@@ -1,0 +1,138 @@
+import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { type Court, type Venue, api, dateIn, dayLabel, hourIn, minutes, pesos, shiftDay, time } from './client.ts';
+import { Brand, Dialog, ErrorBox, Field, Form, Icon, Select } from './ui.tsx';
+
+type Availability = {
+  name: string; venues: Venue[]; courts: Court[]; busy: {courtId: string; start: string; end: string}[]; horizon: number;
+};
+
+function PublicBar() {
+  return <header className="topbar"><div className="spread shell"><Brand/><a href="/">Acceso de personal</a></div></header>;
+}
+
+type Choice = { start: string; duration: number; court: Court; wait: boolean };
+export function Public({ slug }: {slug: string}) {
+  const [venueId, setVenue] = useState('');
+  const [courtId, setCourt] = useState('');
+  const [date, setDate] = useState(() => dateIn('America/Mexico_City'));
+  const [length, setLength] = useState(60);
+  const [choice, setChoice] = useState<Choice | null>(null);
+  const endpoint = `public/${encodeURIComponent(slug)}`;
+  const { data, error, isFetching, refetch } = useQuery({
+    queryKey: ['public', slug, date],
+    queryFn: () => api<Availability>(`${endpoint}?date=${encodeURIComponent(date)}`),
+  });
+  const venue = data?.venues.find(v => v.id === venueId) ?? data?.venues[0];
+  const courts = data?.courts.filter(c => c.venueId === venue?.id) ?? [];
+  const court = courts.find(c => c.id === courtId) ?? courts[0];
+  const today = dateIn(venue?.zone ?? 'America/Mexico_City');
+  const now = hourIn(venue?.zone ?? 'America/Mexico_City');
+  const durations: number[] = [];
+  const choices: Choice[] = [];
+  if (court && data) {
+    const opening = minutes(court.open);
+    const closing = minutes(court.close);
+    for (let d = court.step; d <= closing - opening; d += court.step) durations.push(d);
+    const duration = durations.includes(length) ? length : court.step;
+    for (let t = opening; t + duration <= closing; t += court.step) {
+      const start = time(t);
+      if (date < today || (date === today && start <= now)) continue;
+      const wait = data.busy.some(b => b.courtId === court.id && start < b.end && time(t + duration) > b.start);
+      choices.push({start, court, duration, wait});
+    }
+  }
+  return <>
+    <PublicBar/>
+    <main className="shell public">
+      <div className="heading">
+        <small className="eyebrow">{data?.name}</small>
+        <h1>Reserva tu cancha</h1>
+      </div>
+      <div className="panel">
+        <div className="pair">
+          <Field label="Fecha" type="date" value={date} name="date" min={today}
+            max={data ? shiftDay(today, data.horizon - 1) : undefined}
+            onChange={e => { if (e.target.value) setDate(e.target.value); }}/>
+          <Select label="Sede" value={venue?.id ?? ''} name="venue" onChange={e => {
+            setVenue(e.target.value);
+            setCourt('');
+          }}>
+            {data?.venues.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
+          </Select>
+        </div>
+        <div className="pair">
+          <Select label="Cancha" value={court?.id ?? ''} name="court" onChange={e => setCourt(e.target.value)}>
+            {courts.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </Select>
+          <Select label="Duración" value={durations.includes(length) ? length : court?.step} name="duration"
+            onChange={e => setLength(Number(e.target.value))}>
+            {durations.map(d => <option key={d} value={d}>{d} min</option>)}
+          </Select>
+        </div>
+        {court && <p>{pesos(court.rate)} MXN / hora · {court.deposit > 0 ? `Anticipo ${pesos(court.deposit)}` : 'Sin anticipo obligatorio'}</p>}
+      </div>
+      {error && <><ErrorBox error={error}/><button type="button" onClick={() => refetch()}>Reintentar</button></>}
+      {isFetching && <p role="status">Consultando horarios…</p>}
+      {!error && data && <>
+        <div className="spread heading">
+          <h2>Horarios</h2><small>Hora local · {venue?.zone}</small>
+        </div>
+        {choices.length ? <div className="options">
+          {choices.map(c => <button type="button" key={c.start} className={c.wait ? 'wait' : ''}
+            onClick={() => setChoice(c)}>
+            {c.start}<small>{c.wait ? 'Lista de espera' : 'Solicitar'}</small>
+          </button>)}
+        </div> : <p className="empty">No hay horarios para esta selección. Prueba otra fecha o duración.</p>}
+      </>}
+      {choice && <Dialog title={choice.wait ? 'Lista de espera' : 'Solicitar reserva'} close={() => setChoice(null)}>
+        <h2>{choice.court.name} · {choice.start} · {choice.duration} min</h2>
+        <p>{dayLabel(date)} · {venue?.name}</p>
+        <p>{pesos(choice.court.rate)} MXN / hora · Anticipo {pesos(choice.court.deposit)}</p>
+        <p>{choice.wait ? 'El horario está ocupado. Te podrán contactar si se libera, sin garantía de reserva.' :
+          'Tu solicitud quedará pendiente de confirmación por el negocio. Enviarla no aparta la cancha.'}</p>
+        <Form submit={choice.wait ? 'Unirme a la espera' : 'Enviar solicitud'} save={async (get, key) => {
+          const result = await api<{ token: string }>(endpoint, {
+            action: choice.wait ? 'wait' : 'request', courtId: choice.court.id, date, start: choice.start,
+            minutes: choice.duration, version: choice.court.version, name: get('name'), contact: get('contact'),
+          }, key);
+          location.assign(`/seguimiento#${result.token}`);
+        }}>
+          <Field label="Nombre del responsable" name="name" maxLength={80} autoComplete="name"/>
+          <Field label="Teléfono de contacto" type="tel" name="contact" maxLength={120} autoComplete="tel"/>
+        </Form>
+      </Dialog>}
+    </main>
+  </>;
+}
+
+const trackLabels = {
+  approved: 'Reserva confirmada', rejected: 'Solicitud rechazada', expired: 'Solicitud vencida',
+  pending: 'Pendiente de confirmación', waiting: 'En lista de espera', deposit: 'Anticipo solicitado',
+};
+type Ticket = { status: keyof typeof trackLabels; date: string; start: string; minutes: number; court: string; deposit: number };
+export function Tracking({ token }: {token: string}) {
+  const { data, error, refetch, isFetching } = useQuery({
+    queryKey: ['tracking'], queryFn: () => api<Ticket>('track', {token}), enabled: !!token,
+  });
+  return <>
+    <PublicBar/>
+    <main className="shell public">
+      <h1 className="heading">Seguimiento</h1>
+      {!token && <p className="error">Abre el enlace completo de tu solicitud.</p>}
+      <ErrorBox error={error}/>
+      {data && !error && <section className="panel">
+        <h2>{trackLabels[data.status]}</h2>
+        <p>{data.court} · {data.start} · {data.minutes} min</p>
+        <p>{dayLabel(data.date)}</p>
+        {data.status === 'deposit' && <p>Anticipo solicitado de {pesos(data.deposit)} MXN.</p>}
+        {['pending','waiting','deposit'].includes(data.status) && <p>El horario aún no está confirmado.</p>}
+        <p>Conserva este enlace privado para consultar cambios. No lo compartas.</p>
+        <Field label="Enlace de seguimiento" name="tracking" readOnly value={location.href} onFocus={e => e.target.select()}/>
+      </section>}
+      {token && <button type="button" disabled={isFetching} onClick={() => refetch()}>
+        <Icon name="refresh"/>{isFetching ? 'Consultando…' : 'Actualizar estado'}
+      </button>}
+    </main>
+  </>;
+}

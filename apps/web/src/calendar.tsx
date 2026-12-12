@@ -1,18 +1,21 @@
 import { useState } from 'react';
-import { type Booking, type Court, type Workspace, dateIn, dayLabel, pesos, shiftDay } from './client.ts';
+import { type Booking, type Court, type Workspace, dateIn, hourIn, dayLabel, pesos, shiftDay, time, minutes } from './client.ts';
 import { Dialog, Field, Form, Icon, Select } from './ui.tsx';
 
 const labels = { confirmed: 'Confirmada', active: 'En uso', closed: 'Finalizada', block: 'Fuera de servicio', hold: 'En pago' };
 const channels: Record<string,string> = { desk: 'Mostrador', phone: 'Teléfono', whatsapp: 'WhatsApp' };
-const time = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
-const minutes = (hhmm: string) => Number(hhmm.slice(0,2)) * 60 + Number(hhmm.slice(3,5));
 type Slot = { court: Court; start: string; booking?: Booking; block?: boolean };
 
 function DayTable({ courts, bookings, open }: { courts: Court[]; bookings: Booking[]; open: (slot: Slot) => void }) {
-  const first = Math.min(...courts.map(c => minutes(c.open)));
-  const last = Math.max(...courts.map(c => minutes(c.close)));
-  const step = Math.min(...courts.map(c => c.step));
-  const rows = Array.from({ length: Math.ceil((last - first) / step) }, (_, i) => first + i * step);
+  const boundaries = new Set<number>();
+  for (const c of courts) {
+    for (let t = minutes(c.open); t <= minutes(c.close); t += c.step) boundaries.add(t);
+  }
+  for (const b of bookings.filter(b => courts.some(c => c.id === b.courtId))) {
+    boundaries.add(minutes(b.start));
+    boundaries.add(minutes(b.end));
+  }
+  const rows = [...boundaries].sort((a,b) => a-b).slice(0,-1);
   return <section className="grid-wrap" aria-label="Agenda por cancha">
     <table>
       <thead><tr><th scope="col">Hora</th>
@@ -24,15 +27,15 @@ function DayTable({ courts, bookings, open }: { courts: Court[]; bookings: Booki
           const start = time(minute);
           const booking = bookings.find(b => b.courtId === court.id && b.start <= start && start < b.end);
           if (booking && booking.start < start) return null;
-          if (!booking && (start < court.open || start >= court.close)) {
+          if (!booking && (start < court.open || start >= court.close || (minute - minutes(court.open)) % court.step !== 0)) {
             return <td key={court.id} className="shut"><span className="sr">Cerrado</span></td>;
           }
-          if (!booking && (minute - minutes(court.open)) % court.step !== 0) return null;
-          const span = booking ? Math.ceil((minutes(booking.end) - minute) / step) : court.step / step;
+          const span = booking ? rows.filter(t => t >= minute && t < minutes(booking.end)).length : 1;
           return <td key={court.id} rowSpan={span}>
             {booking ? <button type="button" className={`slot ${booking.status}`} onClick={() => open({court, start, booking})}>
               <strong>{booking.name || labels[booking.status]}</strong>
               <small>{booking.start} – {booking.end} · {labels[booking.status]}</small>
+              {booking.incident && <small>Verificar entrega</small>}
             </button> : <button type="button" className="available" aria-label={`Reservar ${court.name} a las ${start}`}
               onClick={() => open({court, start})}><Icon name="plus" /></button>}
           </td>;
@@ -57,7 +60,7 @@ export function Calendar({space, changeDay}: {space: Workspace; changeDay: (day:
         <h1>Agenda</h1><p className="muted">{dayLabel(day)} · {total} {total === 1 ? 'reserva' : 'reservas'}</p>
       </div>
       {first && <div className="row">
-        <button type="button" onClick={() => setSlot({court:first,start:first.open,block:true})}>Bloquear horario</button>
+        {space.membership.role === 'owner' && <button type="button" onClick={() => setSlot({court:first,start:first.open,block:true})}>Bloquear horario</button>}
         <button type="button" className="primary" onClick={() => setSlot({court:first,start:first.open})}>
           <Icon name="plus"/>Nueva reserva
         </button>
@@ -92,18 +95,32 @@ function SlotDialog({ space, courts, slot, changeDay, close }: {
   const [mode, setMode] = useState(booking ? 'view' : 'new');
   const [court, setCourt] = useState(slot.court);
   const needsReason = block || (!booking && court.deposit > 0);
+  const zone = space.venue?.zone;
+  const overdue = booking?.status === 'active' && zone && (day < dateIn(zone) || (day === dateIn(zone) && booking.end <= hourIn(zone)));
   if (booking && mode === 'view') return <Dialog title={booking.name || labels[booking.status]} close={close}>
     <span className={`badge ${booking.status}`}>{labels[booking.status]}</span>
     <h2>{court.name} · {booking.start} – {booking.end}</h2>
     <p>{dayLabel(day)}</p>
     {booking.status !== 'block' && <>
       <div className="spread item"><span>Renta</span><strong>{pesos(booking.price)} MXN</strong></div>
-      <p>{booking.contact} · {channels[booking.channel] ?? booking.channel}</p>
+      <p>{booking.contact} · {channels[booking.channel] ?? 'Web'}</p>
     </>}
     {booking.notes && <p className="muted">{booking.notes}</p>}
+    {booking.incident && <p className="error">Entrega por verificar. La reserva sigue vigente.</p>}
+    {overdue && <p className="error">Horario vencido. Verifica la entrega física de la cancha.</p>}
+    {booking.status === 'confirmed' && !booking.incident && <Form submit="Iniciar visita" save={async (_, key) => {
+      await command(key, 'start', {id: booking.id, version: booking.version}, 'Visita iniciada.');
+      close();
+    }}/>}
+    {booking.status === 'active' && <Form submit="Cerrar visita" save={async (_, key) => {
+      await command(key, 'close', {id: booking.id, version: booking.version}, 'Entrega registrada.');
+      close();
+    }}>
+      <label className="check"><input type="checkbox" name="delivered" required/>Verifiqué la entrega de la cancha</label>
+    </Form>}
     <div className="row">
       {booking.status === 'confirmed' && <button type="button" onClick={() => setMode('edit')}>Editar reserva</button>}
-      {['confirmed','block'].includes(booking.status) && <button type="button" className="danger-link"
+      {(booking.status === 'confirmed' || (booking.status === 'block' && space.membership.role === 'owner')) && <button type="button" className="danger-link"
         onClick={() => setMode('cancel')}>{booking.status === 'block' ? 'Retirar bloqueo' : 'Cancelar reserva'}</button>}
     </div>
   </Dialog>;
@@ -150,6 +167,7 @@ function SlotDialog({ space, courts, slot, changeDay, close }: {
         <div className="pair">
           <Field label="Contacto" name="contact" maxLength={120} autoComplete="off" defaultValue={booking?.contact}/>
           <Select label="Canal" name="channel" defaultValue={booking?.channel ?? 'desk'}>
+            {booking?.channel === 'web' && <option value="web">Web</option>}
             {Object.entries(channels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </Select>
         </div>

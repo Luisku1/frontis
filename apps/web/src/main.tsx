@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { type User, api, cache } from './client.ts';
 import { Desk } from './desk.tsx';
+import { Public, Tracking } from './public.tsx';
 import { Status } from './status.tsx';
 import { Brand, ErrorBox, Field, Form } from './ui.tsx';
 import './style.css';
@@ -10,6 +11,7 @@ import './style.css';
 const path = location.pathname;
 const invite = path === '/invitar' ? location.hash.slice(1) : '';
 if (invite) history.replaceState(null, '', path);
+if (path === '/seguimiento' || path === '/invitar') window.addEventListener('hashchange', () => location.reload());
 
 function Login({ invitation = '' }) {
   const [accepted, setAccepted] = useState(false);
@@ -67,6 +69,9 @@ function Staff() {
 const root = document.getElementById('root');
 if (root) createRoot(root).render(
   <QueryClientProvider client={cache}>
-    {path === '/estado' ? <Status/> : invite ? <Login invitation={invite}/> : <Staff/>}
+    {path === '/estado' ? <Status/> :
+      path.startsWith('/b/') ? <Public slug={path.slice(3)}/> :
+      path === '/seguimiento' ? <Tracking token={location.hash.slice(1)} /> :
+      invite ? <Login invitation={invite}/> : <Staff/>}
   </QueryClientProvider>,
 );

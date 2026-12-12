@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { Pool } from 'pg';
 import { createIdentity } from '../identity/index.ts';
 import { agenda, command } from '../application/operations.ts';
+import { published, requestSlot, track } from '../application/requests.ts';
 import { Problem, ensure, type Input, uuid } from '../domain/rules.ts';
 
 export function register(api: FastifyInstance, pool: Pool, secret: string, origin: string) {
@@ -37,6 +38,10 @@ export function register(api: FastifyInstance, pool: Pool, secret: string, origi
     return reply.code(500).send({error:'No pudimos comprobar el resultado. Reintenta la misma operación.'});
   });
   auth.register(api);
+  api.get('/api/public/:slug',async req => published(pool,(req.params as {slug:string}).slug,(req.query as {date:string}).date));
+  api.post('/api/public/:slug',async req => requestSlot(pool,secret,(req.params as {slug:string}).slug,
+    uuid(req.headers['idempotency-key']),req.body as Input));
+  api.post('/api/track',async req => track(pool,(req.body as {token:string})?.token));
   async function actor(req: FastifyRequest) {
     const id = await auth.userId(req);
     ensure(id,'Inicia sesión para continuar.',401);
