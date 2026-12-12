@@ -1,17 +1,18 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
+import { quote } from './money.ts';
 import { type Court, type Venue, api, dateIn, dayLabel, hourIn, minutes, pesos, shiftDay, time } from './client.ts';
 import { Brand, Dialog, ErrorBox, Field, Form, Icon, Select } from './ui.tsx';
 
 type Availability = {
-  name: string; venues: Venue[]; courts: Court[]; busy: {courtId: string; start: string; end: string}[]; horizon: number;
+  name: string; venues: Venue[]; courts: Court[]; busy: {courtId: string; start: string; end: string; disabled: boolean}[]; horizon: number;
 };
 
 function PublicBar() {
   return <header className="topbar"><div className="spread shell"><Brand/><a href="/">Acceso de personal</a></div></header>;
 }
 
-type Choice = { start: string; duration: number; court: Court; wait: boolean };
+type Choice = { start: string; duration: number; court: Court; wait: boolean; disabled: boolean };
 export function Public({ slug }: {slug: string}) {
   const [venueId, setVenue] = useState('');
   const [courtId, setCourt] = useState('');
@@ -38,8 +39,8 @@ export function Public({ slug }: {slug: string}) {
     for (let t = opening; t + duration <= closing; t += court.step) {
       const start = time(t);
       if (date < today || (date === today && start <= now)) continue;
-      const wait = data.busy.some(b => b.courtId === court.id && start < b.end && time(t + duration) > b.start);
-      choices.push({start, court, duration, wait});
+      const busy = data.busy.filter(b => b.courtId === court.id && start < b.end && time(t + duration) > b.start);
+      choices.push({start, court, duration, wait: busy.length > 0, disabled: busy.some(b => b.disabled)});
     }
   }
   return <>
@@ -79,16 +80,17 @@ export function Public({ slug }: {slug: string}) {
           <h2>Horarios</h2><small>Hora local · {venue?.zone}</small>
         </div>
         {choices.length ? <div className="options">
-          {choices.map(c => <button type="button" key={c.start} className={c.wait ? 'wait' : ''}
+          {choices.map(c => <button type="button" key={c.start} disabled={c.disabled} className={c.disabled ? 'block' : c.wait ? 'wait' : ''}
             onClick={() => setChoice(c)}>
-            {c.start}<small>{c.wait ? 'Lista de espera' : 'Solicitar'}</small>
+            {c.start}<small>{c.disabled ? 'Inhabilitado' : c.wait ? 'Lista de espera' : 'Solicitar'}</small>
           </button>)}
         </div> : <p className="empty">No hay horarios para esta selección. Prueba otra fecha o duración.</p>}
       </>}
       {choice && <Dialog title={choice.wait ? 'Lista de espera' : 'Solicitar reserva'} close={() => setChoice(null)}>
         <h2>{choice.court.name} · {choice.start} · {choice.duration} min</h2>
         <p>{dayLabel(date)} · {venue?.name}</p>
-        <p>{pesos(choice.court.rate)} MXN / hora · Anticipo {pesos(choice.court.deposit)}</p>
+        <p>Renta estimada {pesos(quote(choice.court.rate, choice.duration))} MXN · Anticipo {pesos(
+          Math.min(choice.court.deposit, quote(choice.court.rate, choice.duration)))}</p>
         <p>{choice.wait ? 'El horario está ocupado. Te podrán contactar si se libera, sin garantía de reserva.' :
           'Tu solicitud quedará pendiente de confirmación por el negocio. Enviarla no aparta la cancha.'}</p>
         <Form submit={choice.wait ? 'Unirme a la espera' : 'Enviar solicitud'} save={async (get, key) => {
@@ -107,6 +109,7 @@ export function Public({ slug }: {slug: string}) {
 }
 
 const trackLabels = {
+  cancelled: 'Reserva cancelada',
   approved: 'Reserva confirmada', rejected: 'Solicitud rechazada', expired: 'Solicitud vencida',
   pending: 'Pendiente de confirmación', waiting: 'En lista de espera', deposit: 'Anticipo solicitado',
 };

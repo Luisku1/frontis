@@ -178,6 +178,9 @@ dialog {
 }
 dialog:modal { overscroll-behavior: contain; }
 dialog::backdrop { background: #0b2e297d; overflow: hidden; overscroll-behavior: contain; }
+.totals { display: grid; gap: .6rem; }
+.totals div { display: flex; justify-content: space-between; flex-wrap: wrap; }
+.totals dd { margin: 0; font-weight: 600; }
 .status { max-width: 38rem; margin: 10vh auto; padding-inline: 1.25rem; }
 .status h1 { margin: 2.75rem 0 1.25rem; }
 .status header, .status dl div { display: flex; justify-content: space-between; align-items: center; }
@@ -195,6 +198,11 @@ dialog::backdrop { background: #0b2e297d; overflow: hidden; overscroll-behavior:
 .options { display: grid; grid-template-columns: repeat(auto-fit,minmax(8rem,1fr)); gap: .65rem; }
 .options small { color: currentColor; font-weight: 500; font-size: .82rem; }
 .options .wait { color: #814715; background: #fcf5e7; border-color: #e6c49a; }
+.options .block { cursor: not-allowed; opacity: 1; color: var(--muted); }
+.totals div:last-child { font-weight: 700; font-size: 1.1rem; padding-block: .65rem; border-top: 1px solid var(--line); }
+.calculator { background: var(--soft); padding: .35rem 1rem; border-radius: .6rem; }
+.calculator summary { cursor: pointer; min-height: 3rem; padding-block: .75rem; font-weight: 600; color: var(--green); }
+.calculator small, .shares { margin-block: .8rem; }
 .inbox { margin: 0; padding-inline-start: 1.6rem; }
 .inbox li::marker { font-weight: 650; color: var(--muted); }
 @media (max-width: 48rem) {

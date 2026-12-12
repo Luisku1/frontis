@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { decimal } from './money.ts';
+import { Advance, advance } from './account.tsx';
 import { type Inquiry, type Workspace, cents, pesos } from './client.ts';
 import { Dialog, Field, Form } from './ui.tsx';
 
@@ -10,7 +12,6 @@ export function Requests({space}: {space: Workspace}) {
   const {data, venue, command, membership} = space;
   const courts = data.courts.filter(c => c.venueId === venue?.id);
   const requests = data.requests.filter(r => courts.some(c => c.id === r.courtId));
-  const exempt = item && item.deposit > 0;
   const close = () => { choose(null); setAction(''); };
   return <>
     <div className="heading">
@@ -31,9 +32,8 @@ export function Requests({space}: {space: Workspace}) {
       <p>Contacto · {/^[0-9+() -]+$/.test(item.contact) ? <a href={`tel:${item.contact.replace(/[^+0-9]/g,'')}`}>{item.contact}</a> : item.contact}</p>
       <p>{labels[item.status]} · Anticipo {pesos(item.deposit)} MXN</p>
       <div className="row">
-        {(!exempt || membership.role === 'owner') &&
-          <button type="button" onClick={() => setAction('approve')}>Aprobar</button>}
-        {item.status !== 'deposit' && <button type="button" onClick={() => setAction('requestDeposit')}>Pedir anticipo</button>}
+        <button type="button" onClick={() => setAction('approve')}>Aprobar</button>
+        {item.status === 'pending' && <button type="button" onClick={() => setAction('requestDeposit')}>Pedir anticipo</button>}
         <button type="button" className="danger-link" onClick={() => setAction('reject')}>Rechazar</button>
       </div>
       {action && <Form key={action} danger={action === 'reject'}
@@ -41,13 +41,19 @@ export function Requests({space}: {space: Workspace}) {
         save={async (get, key) => {
           await command(key, action, {
             id: item.id, version: item.version, reason: get('reason') || undefined,
+            ...(action === 'approve' && advance(get)),
             amount: action === 'requestDeposit' ? cents(get('amount')) : undefined,
           }, action === 'approve' ? 'Reserva confirmada.' : action === 'reject' ? 'Solicitud rechazada.' : 'Anticipo solicitado. Contacta al responsable.');
           close();
         }}>
-        {action === 'requestDeposit' && <Field name="amount" label="Anticipo (MXN)" type="number" min=".01" step=".01"
-          inputMode="decimal" defaultValue={item.deposit ? (item.deposit / 100).toFixed(2) : undefined}/>}
-        {action === 'approve' && exempt && <Field label="Motivo para omitir anticipo" name="reason" maxLength={200}/>}
+        {action === 'requestDeposit' && <>
+          <Field name="amount" label="Anticipo (MXN)" type="number" step=".01"
+            min={membership.role === 'owner' ? '0.01' : decimal(Math.max(item.deposit,1))}
+            inputMode="decimal" defaultValue={item.deposit ? decimal(item.deposit) : undefined}/>
+          {membership.role === 'owner' && item.deposit > 0 &&
+            <Field name="reason" label="Motivo si reduces el anticipo" required={false} maxLength={200}/>}
+        </>}
+        {action === 'approve' && <Advance owner={membership.role === 'owner'} required={item.deposit}/>}
         {action === 'reject' && <Field label="Motivo del rechazo" name="reason" maxLength={200}/>}
       </Form>}
     </Dialog>}

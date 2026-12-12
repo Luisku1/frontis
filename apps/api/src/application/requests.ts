@@ -3,6 +3,7 @@ import type { Pool } from 'pg';
 import { day, ensure, type Input, integer, person, rent, text, uuid } from '../domain/rules.ts';
 import { allocate, type Court, interval, lockCourt, lockedBooking, pilot, verifyDelivery } from './capacity.ts';
 import { type Actor, audit, current, once, owner, transaction, type Tx } from './common.ts';
+import { upfront } from './accounts.ts';
 
 export function tokenHash(value: string) {
   return createHash('sha256').update(value).digest('hex');
@@ -95,19 +96,20 @@ export async function decide(db: Tx,actor: Actor,input: Input,now: Date) {
   let bookingId = null;
   let status = 'rejected';
   if (input.action === 'approve') {
-    if (deposit) {
-      owner(actor);
-      text(input.reason,200);
-    }
     const policy: Court = r.policy;
     const selection = {...r,channel:'web'};
     await interval(db,court,selection,now);
     const booking = await allocate(db,actor,policy,selection,now);
+    await upfront(db,actor,booking,input,deposit);
     bookingId = booking.id;
     status = 'approved';
   } else if (input.action === 'requestDeposit') {
     ensure(r.status !== 'waiting','La lista de espera no genera cobros.');
     deposit = integer(input.amount,1,rent(r.policy.rate,r.minutes));
+    if (deposit < r.deposit) {
+      owner(actor);
+      text(input.reason,200);
+    }
     status = 'deposit';
   }
   await audit(db,actor,id,text(input.action),text(input.reason,200,true));

@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
+import { decimal } from './money.ts';
 import { type Workspace, type Court, api, cents, pesos } from './client.ts';
 import { Dialog, ErrorBox, Field, Form, Icon, Select } from './ui.tsx';
 
@@ -66,9 +67,9 @@ export function Settings({ space }: { space: Workspace }) {
         </Select>
         <div className="pair">
           <Field label="Tarifa por hora (MXN)" name="rate" type="number" min="0.01" max="10000" step="0.01"
-            inputMode="decimal" defaultValue={court ? (court.rate / 100).toFixed(2) : undefined}/>
+            inputMode="decimal" defaultValue={court ? decimal(court.rate) : undefined}/>
           <Field label="Anticipo (MXN)" name="deposit" type="number" min="0" step="0.01" inputMode="decimal"
-            defaultValue={court ? (court.deposit / 100).toFixed(2) : '0.00'}/>
+            defaultValue={court ? decimal(court.deposit) : '0.00'}/>
         </div>
         <div className="pair">
           <Select label="Cobro de extensión" name="unit" defaultValue={court?.unit ?? 0}>

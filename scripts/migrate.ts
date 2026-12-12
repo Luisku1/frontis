@@ -42,7 +42,8 @@ try {
         console.log(db, name);
       }
       await client.query(`GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA public TO ${db};
-        GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO ${db}; COMMIT`);
+        GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO ${db};
+        REVOKE DELETE,UPDATE ON activity,operations,payments FROM ${db}; COMMIT`);
     } finally {
       await client.end();
     }

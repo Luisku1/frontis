@@ -3,6 +3,7 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { clock, courtTerms, day, ensure, integer, type Input, minute, person, rent, text, uuid } from '../domain/rules.ts';
 import { bookings, courts } from '../infrastructure/schema.ts';
 import { type Actor, audit, current, owner, type Tx } from './common.ts';
+import { account, balance, upfront } from './accounts.ts';
 
 export type Court = typeof courts.$inferSelect & { zone: string; horizon: number };
 export type Booking = typeof bookings.$inferSelect;
@@ -96,6 +97,7 @@ export async function allocate(db: Tx, actor: Actor, court: Court, input: Input,
     originalEnd: slot.ends, status: kind, price, policy: court,
   }).returning();
   ensure(booking, 'No se guardó la ocupación.',500);
+  if (kind==='confirmed') await account(db,booking);
   await audit(db, actor, booking.id, kind, text(input.reason,200,true));
   return booking;
 }
@@ -106,12 +108,9 @@ export async function direct(db: Tx, actor: Actor, input: Input, now: Date) {
   if (block) owner(actor);
   else {
     current(input.version, court.version);
-    if (court.deposit) {
-      owner(actor);
-      text(input.reason,200);
-    }
   }
   const booking = await allocate(db,actor,court,input,now,block ? 'block' : 'confirmed');
+  if (!block) await upfront(db,actor,booking,input,Math.min(booking.price,court.deposit));
   return {id: booking.id};
 }
 
@@ -120,6 +119,11 @@ export async function amend(db: Tx, actor: Actor, input: Input, now: Date) {
   const cancel = input.action === 'cancel';
   ensure(b.status === 'confirmed' || (b.status === 'block' && cancel), 'La ocupación ya no se puede modificar.',409);
   if (b.status === 'block' || b.starts <= now) owner(actor);
+  if (b.status!=='block') {
+    const a = await balance(db,b.id);
+    if (cancel && a.paid) owner(actor);
+    if (!cancel) ensure(!a.paid && b.ends.getTime()===b.originalEnd.getTime(),'Hay pagos o extensiones registrados.',409);
+  }
   const reason = text(input.reason,200,!cancel);
   await audit(db,actor,b.id,cancel ? 'cancel':'edit',reason,b);
   if (cancel) {
@@ -127,6 +131,8 @@ export async function amend(db: Tx, actor: Actor, input: Input, now: Date) {
   } else {
     const slot = await interval(db,court,input,now);
     await verifyDelivery(db,court,slot.starts,now);
+    await db.query('UPDATE visit_accounts SET responsible=$2,rent=$3 WHERE booking_id=$1',
+      [b.id,person(input).name,rent(b.policy.rate,slot.minutes)]);
     await drizzle(db).update(bookings).set({ ...person(input), starts:slot.starts, ends:slot.ends, originalEnd:slot.ends,
       price:rent(b.policy.rate,slot.minutes),version:sql`version + 1` }).where(eq(bookings.id,b.id));
   }

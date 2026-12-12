@@ -1,4 +1,5 @@
 import { QueryClient } from '@tanstack/react-query';
+export { cents, pesos } from './money.ts';
 
 export const cache = new QueryClient({ defaultOptions: {
   queries: { retry: false, gcTime: 0, refetchOnWindowFocus: 'always' },
@@ -41,27 +42,28 @@ export type Court = {
 export type Booking = {
   id: string; courtId: string; start: string; end: string; minutes: number;
   name: string; contact: string; channel: string; notes: string; price: number;
+  originalMinutes: number; actualStart: string | null; actualEnd: string | null; account: Account | null;
   status: 'confirmed' | 'active' | 'closed' | 'block' | 'hold'; version: number; seriesId: string | null; incident: boolean;
 };
 export type Inquiry = {
   id: string; courtId: string; name: string; contact: string; date: string; start: string; minutes: number;
   status: 'pending' | 'waiting' | 'deposit'; deposit: number; version: number; createdAt: string;
 };
-export type Agenda = { venues: Venue[]; courts: Court[]; bookings: Booking[]; requests: Inquiry[]; today: string; horizon: number };
+export type Movement = {
+  id: string; kind: 'deposit' | 'payment' | 'refund' | 'reversal' | 'online';
+  amount: number; reference: string; method: string; createdAt: string; reverses: string | null;
+};
+export type Account = { total: number; paid: number; balance: number; extra: number; payments: Movement[]; refundDue: number };
+export type Refund = { id: string; courtId: string; name: string; amount: number; version: number };
+export type Agenda = {
+  venues: Venue[]; courts: Court[]; bookings: Booking[]; requests: Inquiry[];
+  refunds: Refund[]; today: string; horizon: number;
+};
 export type Workspace = {
   user: User; membership: Membership; data: Agenda; venue?: Venue; day: string;
   command: (key: string, action: string, values: object, notice: string) => Promise<{id: string}>;
   refresh: (notice: string) => Promise<void>;
 };
-
-export const pesos = (cents: number) =>
-  new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(cents / 100);
-
-export function cents(value: string) {
-  if (!/^\d+([.,]\d{1,2})?$/.test(value)) throw new Error('Usa pesos con un máximo de dos decimales.');
-  const [whole, fraction = ''] = value.split(/[.,]/);
-  return Number(`${whole}${fraction.padEnd(2, '0')}`);
-}
 
 export function dateIn(zone: string) {
   return new Intl.DateTimeFormat('sv-SE', { timeZone: zone }).format(new Date());

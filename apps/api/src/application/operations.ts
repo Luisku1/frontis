@@ -1,7 +1,8 @@
 import type { Pool } from 'pg';
 import { ensure, type Input, text, uuid, day } from '../domain/rules.ts';
 import { member, once, transaction } from './common.ts';
-import { amend, configure, direct, pilot } from './capacity.ts';
+import { amend, configure, direct, pilot, lockedBooking, verifyDelivery } from './capacity.ts';
+import { extend, pendingRefunds, settle } from './accounts.ts';
 import { decide, inbox, visit } from './requests.ts';
 
 export function command(pool: Pool, user: string, key: string, input: Input, clock = () => new Date()) {
@@ -9,6 +10,13 @@ export function command(pool: Pool, user: string, key: string, input: Input, clo
     const actor = await member(db,user,uuid(input.orgId));
     return once(db,user,actor.org,key,input,async () => {
       const action = text(input.action);
+      if (['payment','extend','refund','reverse'].includes(action)) {
+        const {booking,court} = await lockedBooking(db,actor,input);
+        if (action !== 'extend') return settle(db,actor,booking,input);
+        const now = clock();
+        await verifyDelivery(db,court,booking.starts,now);
+        return extend(db,actor,court,booking,input,now);
+      }
       if (['start','close'].includes(action)) return visit(db,actor,input,clock());
       if (['approve','reject','requestDeposit'].includes(action)) return decide(db,actor,input,clock());
       if (['organization','venue','court'].includes(action)) return configure(db,actor,input);
@@ -31,12 +39,16 @@ export function agenda(pool: Pool,user: string,input: Input,now = new Date()) {
     const bookings = (await db.query(`SELECT b.id,b.court_id AS "courtId",b.name,b.contact,b.notes,b.channel,b.price,b.status,b.version,
       to_char(b.starts AT TIME ZONE v.zone,'HH24:MI') AS start,to_char(b.ends AT TIME ZONE v.zone,'HH24:MI') AS end,
       extract(epoch FROM b.ends-b.starts)::int/60 AS minutes,b.actual_start AS "actualStart",b.actual_end AS "actualEnd",
+      extract(epoch FROM b.original_end-b.starts)::int/60 AS "originalMinutes",
+      CASE WHEN a.booking_id IS NULL THEN NULL ELSE jsonb_build_object('total',a.total,'extra',a.extra,
+        'paid',a.paid,'balance',a.total-a.paid,'payments',a.payments,'refundDue',0) END AS account,
       (b.status='confirmed' AND b.ends>$4 AND b.starts<=$4::timestamptz+make_interval(mins=>c.step)
         AND EXISTS (SELECT 1 FROM bookings old WHERE old.court_id=c.id AND old.status='active' AND old.ends<=$4)) AS incident
       FROM bookings b JOIN courts c ON b.court_id=c.id JOIN venues v ON v.id=c.venue_id
+      LEFT JOIN balances a ON a.booking_id=b.id
       WHERE b.org_id=$1 AND ($2::uuid IS NULL OR c.venue_id=$2) AND (b.starts AT TIME ZONE v.zone)::date=$3
       AND b.status NOT IN ('expired','cancelled') ORDER BY b.starts`,[...scope,date,now])).rows;
-    return { venues, courts, bookings, requests:await inbox(db,actor,now), horizon:pilot.horizon,
+    return { venues, courts, bookings, refunds:await pendingRefunds(db,actor),requests:await inbox(db,actor,now), horizon:pilot.horizon,
       today: new Intl.DateTimeFormat('sv-SE',{timeZone:venues[0]?.zone ?? 'UTC'}).format(now) };
   });
 }
