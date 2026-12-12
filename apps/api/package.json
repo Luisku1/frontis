@@ -1,0 +1,12 @@
+{
+  "name": "@frontis/api",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "fastify": "5.12.9",
+    "pg": "8.23.1"
+  },
+  "devDependencies": {
+    "@types/pg": "8.23.1"
+  }
+}
