@@ -84,7 +84,13 @@ export const requestFields = `r.id,r.court_id AS "courtId",r.version,r.status,r.
   extract(epoch FROM r.ends-r.starts)::int/60 AS minutes,r.name,r.contact`;
 
 export async function inbox(db: Tx,actor: Actor,now: Date) {
-  return (await db.query(`SELECT ${requestFields} FROM requests r JOIN courts c ON r.court_id=c.id JOIN venues v ON v.id=c.venue_id
+  // La bandeja incluye fechas distintas del día consultado en la agenda.
+  return (await db.query(`SELECT ${requestFields}, EXISTS (
+      SELECT FROM bookings b WHERE b.org_id=r.org_id AND b.court_id=r.court_id
+        AND b.status NOT IN ('cancelled','expired') AND (b.status<>'hold' OR b.expires>$3)
+        AND tstzrange(b.starts,b.ends,'[)') && tstzrange(r.starts,r.ends,'[)')
+    ) AS occupied
+    FROM requests r JOIN courts c ON r.court_id=c.id JOIN venues v ON v.id=c.venue_id
     WHERE r.org_id=$1 AND ($2::uuid IS NULL OR c.venue_id=$2) AND r.starts>$3
       AND r.status IN ('pending','waiting','deposit') ORDER BY r.created_at,r.id`,[actor.org,actor.venue,now])).rows;
 }

@@ -48,10 +48,15 @@ export function Desk({ user }: {user: User}) {
     </div></header>
     <main className="shell">
       <ErrorBox error={error}/>
-      {membership ? <Office key={JSON.stringify(membership)} user={user} membership={membership}/> :
+      {membership ? <Office key={JSON.stringify(scopeOf(membership))} user={user} membership={membership}/> :
         <p className="empty">No tienes sedes asignadas. Solicita una invitación al propietario.</p>}
     </main>
   </>;
+}
+
+// Agregar sedes no cambia el alcance del propietario. Reasignar un gestor sí lo cambia.
+function scopeOf(membership: Membership) {
+  return [membership.orgId, membership.role, ...(membership.role === 'manager' ? membership.venueIds : [])];
 }
 
 function Office({ user, membership }: {user: User; membership: Membership}) {
@@ -63,7 +68,7 @@ function Office({ user, membership }: {user: User; membership: Membership}) {
   const [courtId, setCourt] = useState('');
   const [notice, setNotice] = useState('');
   const { data, error, isFetching, refetch } = useQuery({
-    queryKey: ['agenda', user.id, orgId, day],
+    queryKey: ['agenda', user.id, ...scopeOf(membership), day],
     queryFn: () => api<Agenda>(`agenda?${new URLSearchParams({ orgId, date: day })}`),
   });
   const venue = data?.venues.find(v => v.id === venueId) ?? data?.venues[0];
@@ -84,6 +89,11 @@ function Office({ user, membership }: {user: User; membership: Membership}) {
     user, membership, venue, day, data, refresh,
     async command(key, action, values, message) {
       const result = await api<{id:string}>('command', { ...values, orgId, action }, key);
+      if (action === 'venue') {
+        setVenue(result.id);
+        setCourt('');
+        if ('zone' in values && typeof values.zone === 'string') setDay(dateIn(values.zone));
+      }
       await refresh(message);
       return result;
     },

@@ -26,7 +26,8 @@
     "check:docs": "node scripts/check-docs.mjs && node --test scripts/check-docs.test.mjs",
     "smoke": "node scripts/smoke.ts",
     "smoke:journey": "node scripts/journey.ts",
-    "smoke:preview": "node --test scripts/preview.integration.ts"
+    "smoke:preview": "node --test scripts/preview.integration.ts",
+    "smoke:deploy": "node --test scripts/deployment.integration.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",

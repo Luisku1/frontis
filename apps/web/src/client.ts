@@ -7,6 +7,7 @@ export const cache = new QueryClient({ defaultOptions: {
 
 export class Uncertain extends Error {}
 export class Disconnected extends Error {}
+export class Conflict extends Error {}
 
 // Solo una bandera por pestaña. El borrador y la clave de reintento viven en memoria.
 export function uncertainOnReload(value?: boolean) {
@@ -53,6 +54,7 @@ export async function api<T>(path: string, payload?: object, key?: string): Prom
       throw new SeriesConflict(data.error ?? 'Hay fechas ocupadas.', data.dates);
     }
     if (path === 'me' && response.status === 401) return null as T;
+    if (response.status === 409) throw new Conflict(data.error || 'La información cambió. Actualiza para continuar.');
     throw new Error(data.error || 'No se pudo completar la operación.');
   }
   return data;
@@ -73,7 +75,7 @@ export type Booking = {
 };
 export type Inquiry = {
   id: string; courtId: string; name: string; contact: string; date: string; start: string; minutes: number;
-  status: 'pending' | 'waiting' | 'deposit'; deposit: number; version: number; createdAt: string;
+  status: 'pending' | 'waiting' | 'deposit'; deposit: number; version: number; createdAt: string; occupied: boolean;
 };
 export type Movement = {
   id: string; kind: 'deposit' | 'payment' | 'refund' | 'reversal' | 'online';

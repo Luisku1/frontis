@@ -40,8 +40,24 @@ test('solicitudes simultáneas, aprobación concurrente, seguimiento privado y e
   await assert.rejects(run({action:'requestDeposit',amount:100,id:waiting.id,version:1}));
   const state = await agenda(pool,user,{orgId,date:booking.date},now);
   assert.equal(state.requests.length,2);
+  assert.ok(state.requests.every(r => r.occupied === true));
   assert.equal(state.bookings.length,1);
   assert.equal((await track(pool,waiting.token,new Date('2026-07-15T16:00Z'))).status,'expired');
+});
+
+test('la bandeja indica la ocupación de cada solicitud aunque se consulte otro día', async t => {
+  const {pool,booking,run,slug,now,orgId,user} = await fixture(t);
+  const {id} = await run(booking);
+  const ask = (start:string, action:string) => requestSlot(pool,randomUUID(),slug,randomUUID(),
+    {...booking,start,action},now);
+  const overlap = await ask('09:30','wait');
+  const adjacent = await ask('11:00','request');
+  const list = async () => (await agenda(pool,user,{orgId,date:'2026-07-16'},now)).requests;
+  const items = await list();
+  assert.equal(items.find(r=>r.id===overlap.id).occupied,true);
+  assert.equal(items.find(r=>r.id===adjacent.id).occupied,false);
+  await run({action:'cancel',id,version:1,reason:'Liberar turno'});
+  assert.equal((await list()).find(r=>r.id===overlap.id).occupied,false);
 });
 
 test('la visita vencida exige entrega, conserva confirmadas y permite reevaluar después del cierre', async t => {

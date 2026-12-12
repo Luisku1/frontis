@@ -4,6 +4,8 @@ services:
     build: .
     pull_policy: build
     command: ["node", "apps/api/dist/deploy.js", "keys"]
+    environment:
+      FRONTIS_ORIGIN: ${FRONTIS_ORIGIN:?FRONTIS_ORIGIN}
     network_mode: none
     volumes:
       - admin-key:/keys/admin

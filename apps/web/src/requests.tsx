@@ -33,7 +33,11 @@ export function RequestDialog({space, item, initialAction, close}: {
 }) {
   const [action, setAction] = useState(initialAction);
   const {data, command, membership} = space;
-  const options = requestActions(item, space.day, data.bookings);
+  const latest = data.requests.find(r => r.id === item.id);
+  if (!latest || latest.version !== item.version) return <Dialog title={item.name} close={close}>
+    <p role="alert">La solicitud cambió o ya se atendió. Revisa la bandeja antes de continuar.</p>
+  </Dialog>;
+  const options = requestActions(latest);
   return <Dialog title={item.name} close={close}>
       <p>{data.courts.find(c => c.id === item.courtId)?.name} · {item.date} · {item.start} · {item.minutes} min</p>
       <p>Contacto · {/^[0-9+() -]+$/.test(item.contact) ? <a href={`tel:${item.contact.replace(/[^+0-9]/g,'')}`}>{item.contact}</a> : item.contact}</p>

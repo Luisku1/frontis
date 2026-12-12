@@ -6,17 +6,17 @@ import { quote } from './money.ts';
 import { type Booking, type Court, type Workspace, dateIn, hourIn, dayLabel, pesos, shiftDay, time, minutes } from './client.ts';
 import { DateFilter, Dialog, Field, Form, Icon, Select } from './ui.tsx';
 import type { Inquiry } from './client.ts';
-import { bookingActions, type Decision, inquiryLabels, requestActions, requestsAt } from './agenda-actions.ts';
+import { bookingActions, type Decision, inquiryLabels, openings, requestActions, requestsAt } from './agenda-actions.ts';
 import { RequestDialog } from './requests.tsx';
 import { ActionCell, type SlotAction } from './slot-menu.tsx';
 
 const labels = { confirmed: 'Confirmada', active: 'En uso', closed: 'Finalizada', block: 'Inhabilitado', hold: 'En pago' };
 const channels: Record<string,string> = { desk: 'Mostrador', phone: 'Teléfono', whatsapp: 'WhatsApp' };
 type Mode = 'view' | 'new' | 'bill' | 'payment' | 'edit' | 'extend' | 'cancel' | 'start' | 'close';
-type Slot = { court: Court; start: string; booking?: Booking; block?: boolean; weekly?: boolean; mode?: Mode };
+type Slot = { court: Court; start: string; duration: number; booking?: Booking; block?: boolean; weekly?: boolean; mode?: Mode };
 type RequestSelection = { item: Inquiry; action?: Decision };
 
-function inquiryMenu(items: Inquiry[], space: Workspace, choose: (selection: RequestSelection) => void) {
+function inquiryMenu(items: Inquiry[], choose: (selection: RequestSelection) => void) {
   const actions: SlotAction[] = items.map(item => ({
     key:item.id, text: items.length === 1 ? 'Ver solicitud' : item.name, icon:'inbox',
     detail: `${items.length === 1 ? `${item.name} · ` : ''}${item.start} – ${time(minutes(item.start) + item.minutes)} · ${inquiryLabels[item.status]}`,
@@ -24,7 +24,7 @@ function inquiryMenu(items: Inquiry[], space: Workspace, choose: (selection: Req
   }));
   const item = items[0];
   if (item && items.length === 1) {
-    const options = requestActions(item, space.day, space.data.bookings);
+    const options = requestActions(item);
     if (options.approve) actions.push({text:'Aprobar solicitud', icon:'check', run:() => choose({item,action:'approve'})});
     if (options.requestDeposit) actions.push({text:'Pedir anticipo', icon:'receipt', run:() => choose({item,action:'requestDeposit'})});
     actions.push({text:'Rechazar solicitud', icon:'close', danger:true, run:() => choose({item,action:'reject'})});
@@ -56,9 +56,9 @@ function slotMenu(slot: Slot, owner: boolean, space: Workspace, today: string, n
   return actions;
 }
 
-function DayTable({ courts, space, open, choose, today, now }: {
+function DayTable({ courts, space, open, choose, today, now, available }: {
   courts: Court[]; space: Workspace; open: (slot: Slot) => void; choose: (selection: RequestSelection) => void;
-  today: string; now: string;
+  today: string; now: string; available: ReturnType<typeof openings>;
 }) {
   const {bookings, requests} = space.data;
   const owner = space.membership.role === 'owner';
@@ -73,6 +73,7 @@ function DayTable({ courts, space, open, choose, today, now }: {
     boundaries.add(minutes(b.end));
   }
   const rows = [...boundaries].sort((a,b) => a-b).slice(0,-1);
+  const durations = new Map(available.map(s => [`${s.court.id}/${s.start}`, s.duration]));
   return <section className="grid-wrap" aria-label="Agenda por cancha">
     <table>
       <caption className="sr">Horarios por cancha del {dayLabel(space.day)}</caption>
@@ -87,16 +88,17 @@ function DayTable({ courts, space, open, choose, today, now }: {
           const start = time(minute);
           const booking = bookings.find(b => b.courtId === court.id && b.start <= start && start < b.end);
           if (booking && booking.start < start) return null;
-          if (!booking && (start < court.open || start >= court.close || (minute - minutes(court.open)) % court.step !== 0)) {
-            return <td key={court.id} className="shut"><span className="sr">Cerrado</span></td>;
+          const duration = booking?.minutes ?? durations.get(`${court.id}/${start}`);
+          if (!duration) {
+            return <td key={court.id} className="shut"><span className="sr">No disponible</span></td>;
           }
           const span = booking ? rows.filter(t => t >= minute && t < minutes(booking.end)).length : 1;
-          const slot = {court, start, booking};
+          const slot = {court, start, booking, duration};
           const items = requestsAt(pending, space.day, court.id, start, booking?.end);
           const indicator = items.length > 1 || (items.length && booking) ? items.length :
             items[0] && ({pending:'Pendiente', waiting:'En espera', deposit:'Anticipo'} as const)[items[0].status];
           const commands = slotMenu(slot, owner, space, today, now, open);
-          const inquiries = inquiryMenu(items, space, choose);
+          const inquiries = inquiryMenu(items, choose);
           const reviewFirst = !booking && items.length > 0;
           const availability = items.length ? `Disponible · ${items.length} ${items.length === 1 ? 'solicitud' : 'solicitudes'}` : 'Disponible';
           return <ActionCell key={`${court.id}-${booking?.id ?? 'free'}`} rowSpan={span}
@@ -134,6 +136,8 @@ export function Calendar({space, changeDay, filter, setFilter}: {
   const first = visible[0];
   const today = venue ? dateIn(venue.zone) : data.today;
   const now = hourIn(venue?.zone ?? 'America/Mexico_City');
+  const available = openings(visible, data.bookings, day, today, now, data.horizon);
+  const next = available[0];
   const total = data.bookings.filter(b => b.status !== 'block' && b.status !== 'hold' && visible.some(c => c.id === b.courtId)).length;
   return <>
     <div className="heading spread">
@@ -141,9 +145,9 @@ export function Calendar({space, changeDay, filter, setFilter}: {
         <div className="row"><h1>Agenda</h1><span className="badge">{total} {total === 1 ? 'reserva' : 'reservas'}</span></div>
         <p className="muted">{dayLabel(day)}</p>
       </div>
-      {first && <div className="row">
-        {space.membership.role === 'owner' && <button type="button" onClick={() => setSlot({court:first,start:first.open,block:true})}><Icon name="block"/>Bloquear horario</button>}
-        <button type="button" className="primary" onClick={() => setSlot({court:first,start:first.open})}>
+      {next && <div className="row">
+        {space.membership.role === 'owner' && <button type="button" onClick={() => setSlot({...next,block:true})}><Icon name="block"/>Bloquear horario</button>}
+        <button type="button" className="primary" onClick={() => setSlot(next)}>
           <Icon name="plus"/>Nueva reserva
         </button>
       </div>}
@@ -163,7 +167,9 @@ export function Calendar({space, changeDay, filter, setFilter}: {
           {courts.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
       </div>
-      <DayTable courts={visible} space={space} open={setSlot} choose={choose} today={today} now={now}/>
+      {!next && <p className="muted" role="status">{day < today ? 'Fecha pasada. Puedes consultar las reservas de ese día.' :
+        day >= shiftDay(today, data.horizon) ? 'Esta fecha aún no admite reservas.' : 'No quedan horarios disponibles para esta selección.'}</p>}
+      <DayTable courts={visible} space={space} open={setSlot} choose={choose} today={today} now={now} available={available}/>
       <div className="spread agenda-footer">
         <p className="muted">Hora local · {venue?.zone}</p>
         <p className="muted">Acciones del horario con clic derecho, Shift + F10 o el botón de tres puntos.</p>
@@ -182,7 +188,8 @@ function SlotDialog({ space, courts, slot, changeDay, close }: {
   const {day, command} = space;
   const [mode, setMode] = useState<Mode>(slot.mode ?? (booking ? 'view' : 'new'));
   const [court, setCourt] = useState(slot.court);
-  const [duration, setDuration] = useState(booking?.minutes ?? 60);
+  const [start, setStart] = useState(slot.start);
+  const [duration, setDuration] = useState(slot.duration);
   const [weekly, repeat] = useState(!!slot.weekly);
   const [first, setFirst] = useState(day);
   const [conflicts, setConflicts] = useState<string[]>([]);
@@ -201,16 +208,17 @@ function SlotDialog({ space, courts, slot, changeDay, close }: {
   if (booking?.account && (mode === 'bill' || mode === 'payment')) {
     return <Bill booking={booking} account={booking.account} space={space} close={close} payment={mode === 'payment'}/>;
   }
-  if (booking && mode === 'extend') return <Dialog title="Extender reserva" close={close}>
+  if (booking && can && mode === 'extend') return <Dialog title="Extender reserva" close={close}>
     <p>{court.name} · {booking.name} · {day}</p>
     <p>La extensión comenzará a las {booking.end}. Se cobrará según las condiciones acordadas al reservar.</p>
-    <Form submit="Confirmar extensión" save={async (get,key) => {
+    {can.extend ? <Form submit="Confirmar extensión" save={async (get,key) => {
       await command(key, 'extend', {id:booking.id,version:booking.version,minutes:Number(get('extra'))},
         'Extensión autorizada. La cuenta está actualizada.');
       close();
     }}>
-      <Field label="Minutos adicionales" type="number" name="extra" min="1" step="1" defaultValue={30}/>
-    </Form>
+      <Field label="Minutos adicionales" type="number" name="extra" min="1" step="1"
+        max={can.extensionLimit} defaultValue={Math.min(30,can.extensionLimit)}/>
+    </Form> : <p role="alert">Ya no es posible extender esta reserva. Actualiza la agenda.</p>}
   </Dialog>;
   if (booking && can && (mode === 'view' || mode === 'start' || mode === 'close')) {
     const visit = can.start || can.close ? <Form submit={can.start ? 'Iniciar visita' : 'Cerrar visita'} save={async (_, key) => {
@@ -293,6 +301,10 @@ function SlotDialog({ space, courts, slot, changeDay, close }: {
         <Select label="Cancha" name="court" value={court.id} disabled={!!booking}
           onChange={e => {
             const selected = courts.find(c => c.id === e.target.value) ?? court;
+            const next = openings([selected],first === day ? space.data.bookings : [],first,today,now,space.data.horizon);
+            const match = next.find(s => s.start === start) ?? next[0];
+            setStart(match?.start ?? selected.open);
+            setDuration(match?.duration ?? selected.step);
             setCourt(selected);
             setConflicts([]);
             if (selected.deposit > 0 && !owner) repeat(false);
@@ -303,9 +315,10 @@ function SlotDialog({ space, courts, slot, changeDay, close }: {
           onChange={e => {setFirst(e.target.value); setConflicts([]);}}/>
       </div>
       <div className="pair" key={court.id}>
-        <Field label="Hora de inicio" type="time" name="start" min={court.open} max={court.close} step={court.step * 60}
-          defaultValue={slot.court.id === court.id ? slot.start : court.open} onChange={() => setConflicts([])}/>
+        <Field label="Hora de inicio" type="time" name="start" min={court.open} max={time(minutes(court.close) - court.step)} step={court.step * 60}
+          defaultValue={start} onChange={e => {setStart(e.target.value); setConflicts([]);}}/>
         <Field label="Duración (minutos)" name="minutes" type="number" min={court.step} step={court.step}
+          max={start && start < court.close ? minutes(court.close) - minutes(start) : undefined}
           value={duration || ''} onChange={e => {setDuration(Number(e.target.value)); setConflicts([]);}}/>
       </div>
       {!block && <>

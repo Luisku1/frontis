@@ -4,17 +4,7 @@ import { transaction } from './application/common.ts';
 import { createApi } from './http/health.ts';
 import { register } from './http/api.ts';
 import { createIdentity } from './identity/index.ts';
-import { createKeys, deployment, migrateDeployment } from './infrastructure/deployment.ts';
-
-function webOrigin() {
-  const origin = process.env.FRONTIS_ORIGIN ?? '';
-  const url = new URL(origin);
-  if (url.origin !== origin || !(url.protocol === 'https:' ||
-    (url.protocol === 'http:' && url.hostname === '127.0.0.1'))) {
-    throw new Error('Usa el origen HTTPS de Frontis, sin ruta ni barra final');
-  }
-  return origin;
-}
+import { createKeys, deployment, DeploymentError, migrateDeployment, webOrigin } from './infrastructure/deployment.ts';
 
 // Alta única desde stdin en el contenedor. No hay ruta pública de registro ni contraseña de arranque.
 async function owner(db: ReturnType<typeof deployment>, origin: string) {
@@ -25,7 +15,7 @@ async function owner(db: ReturnType<typeof deployment>, origin: string) {
       typeof slug !== 'string' || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug)) throw new Error('Datos inválidos');
   await transaction(db.pool, async client => {
     await client.query('SELECT pg_advisory_xact_lock(45130)');
-    if ((await client.query('SELECT FROM organizations LIMIT 1')).rowCount) throw new Error('Negocio ya inicializado');
+    if ((await client.query('SELECT FROM organizations LIMIT 1')).rowCount) throw new DeploymentError('Negocio ya inicializado');
     const id = await createIdentity(db.pool,db.secret,origin).provision(email,password,name);
     const {rows:[org]} = await client.query('INSERT INTO organizations(name,slug) VALUES ($1,$2) RETURNING id',[name,slug]);
     await client.query("INSERT INTO memberships(org_id,user_id,role) VALUES ($1,$2,'owner')",[org.id,id]);
@@ -59,7 +49,10 @@ async function serve(db: ReturnType<typeof deployment>, origin: string) {
 }
 
 async function start(mode = 'serve') {
-  if (mode === 'keys') return createKeys();
+  if (mode === 'keys') {
+    webOrigin();
+    return createKeys();
+  }
   if (mode === 'migrate') await migrateDeployment();
   const db = deployment();
   try {
@@ -75,7 +68,8 @@ async function start(mode = 'serve') {
 if (import.meta.main) {
   start(process.argv[2]).catch(error => {
     const code = String(error?.code ?? '');
-    console.error('No se completó el arranque de Frontis', process.argv[2] ?? 'serve', /^[0-9A-Z_]+$/.test(code) ? code : '');
+    const message = error instanceof DeploymentError ? error.message : /^[0-9A-Z_]+$/.test(code) ? code : '';
+    console.error('No se completó el arranque de Frontis.', message);
     process.exit(1);
   });
 }

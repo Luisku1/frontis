@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import { quote } from './money.ts';
-import { type Court, type Venue, api, dateIn, dayLabel, hourIn, minutes, pesos, shiftDay, time } from './client.ts';
+import { type Court, type Venue, api, Conflict, dateIn, dayLabel, hourIn, minutes, pesos, shiftDay, time } from './client.ts';
 import { Brand, CourtLines, DateFilter, Dialog, ErrorBox, Field, Form, Icon, Select, ThemePicker } from './ui.tsx';
 
 type Availability = {
@@ -22,6 +22,7 @@ export function Public({ slug }: {slug: string}) {
   const [date, setDate] = useState(() => dateIn('America/Mexico_City'));
   const [length, setLength] = useState(60);
   const [choice, setChoice] = useState<Choice | null>(null);
+  const [draft, setDraft] = useState<{name: string; contact: string} | null>(null);
   const endpoint = `public/${encodeURIComponent(slug)}`;
   const { data, error, isFetching, refetch } = useQuery({
     queryKey: ['public', slug, date],
@@ -79,18 +80,21 @@ export function Public({ slug }: {slug: string}) {
       </div>
       {error && <><ErrorBox error={error}/><button type="button" onClick={() => refetch()}>Reintentar</button></>}
       {isFetching && <p role="status">Consultando horarios…</p>}
+      {draft && !choice && <p role="alert" className="notice">
+        La disponibilidad cambió. Tu solicitud no se registró. Elige otro horario o revisa la lista de espera.
+      </p>}
       {!error && data && <>
         <div className="spread heading">
           <h2>Horarios</h2><small>Hora local · {venue?.zone}</small>
         </div>
         {choices.length ? <div className="options">
-          {choices.map(c => <button type="button" key={c.start} disabled={c.disabled} className={c.disabled ? 'block' : c.wait ? 'wait' : ''}
+          {choices.map(c => <button type="button" key={c.start} disabled={c.disabled || isFetching} className={c.disabled ? 'block' : c.wait ? 'wait' : ''}
             onClick={() => setChoice(c)}>
             {c.start}<small>{c.disabled ? 'Inhabilitado' : c.wait ? 'Lista de espera' : 'Solicitar'}</small>
           </button>)}
         </div> : <p className="empty">No hay horarios para esta selección. Prueba otra fecha o duración.</p>}
       </>}
-      {choice && <Dialog title={choice.wait ? 'Lista de espera' : 'Solicitar reserva'} close={() => setChoice(null)}>
+      {choice && <Dialog title={choice.wait ? 'Lista de espera' : 'Solicitar reserva'} close={() => {setChoice(null); setDraft(null);}}>
         <h2>{choice.court.name} · {choice.start} · {choice.duration} min</h2>
         <p>{dayLabel(date)} · {venue?.name}</p>
         <p>Renta estimada {pesos(quote(choice.court.rate, choice.duration))} MXN · Anticipo {pesos(
@@ -99,14 +103,22 @@ export function Public({ slug }: {slug: string}) {
         <p>{choice.wait ? 'El horario está ocupado. Te podrán contactar si se libera, sin garantía de reserva.' :
           'Tu solicitud quedará pendiente de confirmación por el negocio. Enviarla no aparta la cancha.'}</p>
         <Form submit={choice.wait ? 'Unirme a la espera' : 'Enviar solicitud'} save={async (get, key) => {
-          const result = await api<{ token: string }>(endpoint, {
-            action: choice.wait ? 'wait' : 'request', courtId: choice.court.id, date, start: choice.start,
-            minutes: choice.duration, version: choice.court.version, name: get('name'), contact: get('contact'),
-          }, key);
-          location.assign(`/seguimiento#${result.token}`);
+          const person = {name: get('name'), contact: get('contact')};
+          try {
+            const result = await api<{ token: string }>(endpoint, {
+              action: choice.wait ? 'wait' : 'request', courtId: choice.court.id, date, start: choice.start,
+              minutes: choice.duration, version: choice.court.version, ...person,
+            }, key);
+            location.assign(`/seguimiento#${result.token}`);
+          } catch (error) {
+            if (!(error instanceof Conflict)) throw error;
+            setDraft(person);
+            setChoice(null);
+            await refetch();
+          }
         }}>
-          <Field label="Nombre del responsable" name="name" maxLength={80} autoComplete="name"/>
-          <Field label="Teléfono de contacto" type="tel" name="contact" maxLength={120} autoComplete="tel"/>
+          <Field label="Nombre del responsable" name="name" maxLength={80} autoComplete="name" defaultValue={draft?.name}/>
+          <Field label="Teléfono de contacto" type="tel" name="contact" maxLength={120} autoComplete="tel" defaultValue={draft?.contact}/>
         </Form>
       </Dialog>}
     </main>

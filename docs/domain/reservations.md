@@ -34,8 +34,8 @@ Conservar tarifa, moneda y política acordadas en la reserva. Cambiar configurac
 ## Flujo público y lista de espera
 
 1. Consultar horarios; proporcionar nombre y contacto sin cuenta obligatoria. Mostrar condiciones y folio de seguimiento no predecible. Proteger consultas públicas y limitar abuso; los contactos son privados.
-2. Si no existe capacidad confirmada, una solicitud queda pendiente sin bloquear. Si el horario está ocupado, ofrecer enlistarse sin garantía.
-3. Bandeja del gestor: solicitudes ordenadas, detalles, contacto directo, aprobar/rechazar/pedir adelanto. Abrir WhatsApp o llamar no altera estado.
+2. Una solicitud para un horario libre queda pendiente sin bloquearlo. Si está ocupado, se puede solicitar entrar en espera sin garantía. Si la disponibilidad cambia al enviar, actualizar los horarios y conservar los datos de contacto en memoria para una nueva elección explícita.
+3. La bandeja ordena las solicitudes por llegada y comprueba la ocupación de todo el intervalo de cada solicitud en su fecha y cancha, independientemente del día visible en la agenda. Si está ocupado, oculta aprobar y pedir anticipo. Abrir WhatsApp o llamar no altera el estado.
 4. Confirmar adjudica intervalo de forma atómica. Si otra operación ya lo ocupó, responder conflicto; no confirmar silenciosamente. El resto puede permanecer en espera si así se eligió, no pierde ni gana capacidad por orden de llegada.
 5. Cancelar/liberar capacidad permite revisar interesados y contactarlos; no promocionar automáticamente una solicitud ni cobrar a un interesado sin su acuerdo.
 

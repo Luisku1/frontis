@@ -12,7 +12,7 @@ export function createApi(probe: () => Promise<void>, logger: FastifyServerOptio
   });
   api.addHook('onResponse', async (request, reply) => {
     const fields = { route: request.routeOptions.url, status: reply.statusCode };
-    if (reply.statusCode === 503) request.log.warn(fields, 'PostgreSQL H0 no disponible');
+    if (reply.statusCode === 503) request.log.warn(fields, 'PostgreSQL no disponible');
     else request.log.info(fields, 'respuesta');
   });
   api.get('/health', async () => ({ status: 'ok' }));

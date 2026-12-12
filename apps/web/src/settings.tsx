@@ -39,7 +39,7 @@ export function Settings({ space }: { space: Workspace }) {
     </Dialog>}
     {editor === 'venue' && <Dialog title="Agregar sede" close={() => edit(null)}>
       <Form submit="Guardar sede" save={async (get, key) => {
-        await command(key, 'venue', {name: get('name'), zone: get('zone')}, 'Sede creada. Selecciónala para agregar canchas.');
+        await command(key, 'venue', {name: get('name'), zone: get('zone')}, 'Sede creada. Ya puedes agregar canchas.');
         edit(null);
       }}>
         <Field label="Nombre de la sede" name="name" maxLength={80}/>

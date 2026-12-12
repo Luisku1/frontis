@@ -26,5 +26,5 @@ test('health permanece vivo, readiness refleja la dependencia y correlaciona sin
   }
   assert.equal(ids.size, 3);
   assert.doesNotMatch(logs, /MARCADOR/);
-  assert.match(logs, /PostgreSQL H0 no disponible/);
+  assert.match(logs, /PostgreSQL no disponible/);
 });
