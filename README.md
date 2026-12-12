@@ -16,6 +16,7 @@ SaaS para operar centros deportivos y, progresivamente, descubrir canchas y orga
 | Instrucciones y modos de trabajo | [AGENTS.md](AGENTS.md) |
 | Verificación y evolución del harness | [Validación](docs/engineering/validation.md) |
 | Incrementos y criterios del MVP | [Roadmap](docs/roadmap/foundation.md) |
+| Encargo inicial del agente, H0 y Bloque A | [Plan de implementación inicial](docs/roadmap/initial-delivery.md) |
 
 El código y las pruebas acreditarán la implementación; las decisiones pendientes siguen identificadas en sus contratos. Actualizar únicamente la fuente propietaria de cada cambio. Git conserva los estados históricos.
 
@@ -32,4 +33,4 @@ El primer comando verifica destinos de enlaces Markdown locales inline; el segun
 
 ## Siguiente incremento
 
-Cerrar las decisiones pendientes de adjudicación, tiempos y permisos indicadas en los contratos. Construir la primera vertical operativa con React/TypeScript, Node/TypeScript y PostgreSQL: configurar una cancha, reservar desde recepción y demostrar exclusión concurrente real.
+Ejecutar primero H0 del [plan de implementación inicial](docs/roadmap/initial-delivery.md), que prepara y verifica el harness mínimo. Detenerse para revisión independiente; la autorización de H0 no autoriza iniciar el Bloque A. Tras aprobación explícita, construir las unidades funcionales acotadas del plan. Los demás trabajos ordinarios siguen las reglas de AGENTS.md, no este programa temporal.

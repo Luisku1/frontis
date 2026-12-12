@@ -8,7 +8,7 @@ Los prospectos conocidos combinan frontón largo/mediano/corto y squash, con una
 
 ## Personas y dominios
 
-Propietario configura y supervisa. Recepción/caja atiende solicitudes, agenda, extensiones y cobros conforme a permisos. Cliente responsable solicita con contacto y liquida la cuenta; los participantes no necesitan deudas individuales. Administración Frontis gestiona suscripciones, onboarding y soporte sin acceso irrestricto a datos del negocio.
+Para el MVP se confirman solo dos perfiles del negocio: propietario y gestor. Propietario configura, administra membresías y supervisa finanzas. Gestor opera agenda, solicitudes, visitas y cobros según permisos y sedes asignadas. Cliente responsable solicita con contacto y liquida la cuenta, sin registro obligatorio; los participantes no tienen deudas individuales. Administración Frontis es una responsabilidad de plataforma futura, no un tercer rol empresarial ni permiso global implícito. Los permisos sensibles y excepciones concretos se cierran en el codiseño previo a su implementación.
 
 | Dominio | Responsabilidad |
 | --- | --- |
@@ -24,7 +24,7 @@ Propietario configura y supervisa. Recepción/caja atiende solicitudes, agenda, 
 - Reservación desde recepción para teléfono, WhatsApp y atención presencial; página pública sin registro de jugador obligatorio; bandeja de solicitudes y lista de espera.
 - Políticas configurables de agenda, duración, tarifa, anticipo y cancelación; exclusión concurrente PostgreSQL.
 - Horario fijo semanal indefinido con pago por visita; extensiones y sobretiempo desde el final reservado.
-- Una cuenta con un responsable, cobros manuales y pasarela integrada en el MVP. Calculadora informativa de división, sin conciliación de jugadores.
+- Una cuenta con un responsable, cobros manuales y Mercado Pago integrado en el MVP (proveedor confirmado). Calculadora informativa de división, sin conciliación de jugadores.
 - POS de tienda completo, inventario, hardware, facturación y Odoo requieren evidencia de necesidad. En el MVP no se exige un ERP ni sincronización Odoo.
 - Asistente de gestión como dirección futura: consultar agenda y facilitar operaciones autorizadas, sin duplicar el dominio ni confiarle permisos. Su arquitectura se describe en [fundación técnica](../architecture/foundation.md); no compromete implementarlo en el MVP.
 
@@ -32,7 +32,7 @@ El [roadmap](../roadmap/foundation.md) ordena incrementos; una vertical interna 
 
 ## Pendientes de descubrimiento
 
-- Matriz exacta de permisos de propietario/gestor y onboarding; autenticación del personal.
+- Matriz exacta de permisos y excepciones de los dos perfiles confirmados, onboarding y autenticación del personal.
 - Horarios, tarifas, cancelaciones y flujo real de los prospectos.
 - Marca y datos públicos, canales de notificación, necesidad de SEO/directorio.
 - POS, inventario y hardware: evaluar patrones de PioApp, no importar su arquitectura ni asumir Odoo.

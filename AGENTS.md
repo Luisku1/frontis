@@ -35,6 +35,7 @@ Son modos de colaboración, no agentes adicionales obligatorios. El mismo agente
 5. Elegir el cambio mínimo completo sin migraciones, capas o dependencias preventivas.
 6. Verificar según [validación proporcional](docs/engineering/validation.md): pruebas focales, ampliación cuando cambien dependencias y PostgreSQL real para exclusión/carreras. Los mocks no acreditan esas garantías.
 7. Reportar PASS, FAIL, NOT RUN y BLOCKED con contexto del árbol probado. Detenerse al cumplir el objetivo.
+8. Si se demuestra una deficiencia del harness que afecta la tarea, aplicar el [ciclo de mejora controlada](docs/engineering/validation.md#mejora-controlada-del-harness). No modificar el criterio de aceptación, permisos o controles para aprobar el propio cambio.
 
 ## Límites del software
 
@@ -49,7 +50,7 @@ Son modos de colaboración, no agentes adicionales obligatorios. El mismo agente
 
 ## Autoridad y seguridad
 
-Trabajar en ramas de tarea, no editar `main` directamente. Crear PR de revisión no implica permiso para merge, deploy, migración o escritura sobre entornos de negocio. No utilizar datos reales o secretos para tests. Las operaciones externas sensibles necesitan autorización específica.
+Trabajar en ramas de tarea, no editar `main` directamente. Crear PR de revisión no implica permiso para merge, deploy, migración o escritura sobre entornos de negocio. Para un programa con hito de aprobación (p. ej., H0), detenerse en ese hito y esperar autorización expresa del propietario; ni un PASS ni la edición de un archivo conceden autorización de avance. No utilizar datos reales o secretos para tests. Las operaciones externas sensibles necesitan autorización específica.
 
 ## Mantenimiento documental proporcional
 
@@ -63,4 +64,4 @@ El código y sus contratos evolucionan juntos. Antes del cierre, contrastar el d
 | Comando, entorno o procedimiento de agente | Instrucción o guía/Skill propietaria. |
 | Cambio de alcance, prioridad o hito | Roadmap, no log de cada PR. |
 
-Handoff: `Documentación: actualizada (rutas)` o `no requiere cambio (motivo breve)`. Si hubo cambios documentales, ejecutar `node scripts/check-docs.mjs` y revisar la coherencia semántica del contenido afectado. El check no prueba que la regla escrita siga siendo cierta. No ejecutar suites de aplicación por prosa ni añadir gate global. Prompts, planes temporales y logs en PR/handoff o fuera del repositorio; Git conserva historia. No crear ADR para cada fix. Elevar contradicciones con requisitos confirmados, no reinterpretarlas silenciosamente.
+Handoff: `Documentación: actualizada (rutas)` o `no requiere cambio (motivo breve)`. Si hubo cambios documentales, ejecutar `node scripts/check-docs.mjs` y revisar la coherencia semántica del contenido afectado. El check no prueba que la regla escrita siga siendo cierta. No ejecutar suites de aplicación por prosa ni añadir gate global. Prompts, planes temporales y logs en PR/handoff o fuera del repositorio; Git conserva historia. El encargo versionado de cimentación es una excepción explícita solicitada por el propietario: conserva alcance y aceptación del bloque, no bitácoras; retirar su vigencia al cerrar el bloque, sin duplicar contratos. No crear ADR para cada fix. Elevar contradicciones con requisitos confirmados, no reinterpretarlas silenciosamente.

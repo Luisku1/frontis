@@ -7,7 +7,7 @@ Estado: comportamiento confirmado con propuestas de integración pendientes de v
 - Una cuenta por visita/reserva y un responsable de pago; renta, extensiones y eventualmente consumos. Los jugadores no tienen subcuentas, saldos ni conciliación individual en el MVP.
 - Calculadora informativa para dividir la cuenta entre participantes. No genera cargos, pagos ni reservas. Se liquida colectivamente ante el negocio, aunque pueda existir un anticipo y un saldo final.
 - El negocio recibe los fondos directamente; suscripción Frontis independiente, sin comisión inicial.
-- Registro manual de cobros externos comprobados por el operador (efectivo, transferencia, terminal/Mercado Pago). Checkout integrado forma parte del MVP, no reemplaza cobros externos.
+- Registro manual de cobros externos comprobados por el operador (efectivo, transferencia, terminal/Mercado Pago). Checkout integrado con Mercado Pago, proveedor confirmado por el propietario, forma parte del MVP y no reemplaza cobros externos.
 
 ## Modelo conceptual y precisión
 
@@ -21,18 +21,18 @@ Guardar MXN en centavos enteros o decimal exacto, con límites y validación de 
 
 Registrar importe, método, momento, actor y referencia cuando exista. Una declaración o captura del cliente no equivale a recepción comprobada. El servidor valida permisos, empresa, estado y ausencia de duplicidad; diferenciar evidencia manual de verificación por proveedor. No automatizar un retiro, depósito ni devolución por el solo registro interno.
 
-## Checkout integrado del MVP (propuesta técnica)
+## Checkout integrado del MVP
 
-Evaluar Mercado Pago Checkout Pro alojado, con vinculación autorizada de la cuenta receptora de cada negocio. Confirmar con proveedor elegibilidad, cuentas y flujo sin comisión de Frontis antes de elegir integración definitiva. No almacenar datos de tarjeta ni exponer credenciales de cobro. Separar pruebas y producción.
+Mercado Pago es el proveedor acordado. Se propone Checkout Pro alojado, con vinculación autorizada de la cuenta receptora de cada negocio. Elegir el flujo exacto después de un spike de compatibilidad: la documentación vigente recomienda Orders para nuevas integraciones, pero la guía de marketplace también describe Preferences y credenciales por vendedor vía OAuth. Comprobar elegibilidad en México, vinculación OAuth, recepción directa de fondos sin comisión de Frontis, métodos de pago compatibles con retención, expiración, consulta, webhook y devoluciones para la API elegida. No asumir que dos familias de API son intercambiables ni que una cuenta de prueba valida la operación comercial. No almacenar datos de tarjeta ni exponer credenciales. Separar pruebas y producción.
 
 1. Crear intento de pago identificado para un cargo/reserva, con importe y moneda calculados por el servidor, política de anticipo y cuenta receptora fija.
 2. Si el intento necesita adjudicar capacidad futura, utilizar la retención descrita en [reservas](reservations.md). Pagar una reserva ya confirmada no requiere nueva ocupación.
 3. Webhook autenticado y consulta al proveedor: comprobar destinatario, importe, moneda, referencia y estado real. Procesar idempotentemente, incluso ante repetición, desorden o pérdida de respuesta. El retorno del navegador no acredita pago.
-4. Conciliar el pago con su intento. Cuando corresponda, confirmar en la misma frontera local la adjudicación y sus efectos financieros; no mantener una transacción SQL abierta durante llamadas externas.
+4. Conciliar el pago con su intento. Si satisface condiciones, retención vigente y cierre/disponibilidad operativa, confirmar automáticamente en la misma frontera local la adjudicación y sus efectos financieros. Si existe impedimento, conservar dinero recibido y resolución pendiente sin confirmación falsa. No mantener una transacción SQL abierta durante llamadas externas.
 5. Pago confirmado después de expiración/conflicto: registrar dinero recibido en estado de resolución, sin adjudicar capacidad ajena. Presentar al gestor opción autorizada de reubicar con consentimiento o tramitar devolución. Registrar el resultado real y no simular reembolso por cambiar estado.
 6. Reintentos o anotación manual de una operación ya conocida del proveedor no deben contabilizarla dos veces. No imponer un motor de receipts universal: utilizar identidad estable en los comandos que puedan repetirse y unicidad de los IDs externos en su ámbito.
 
-Referencia a validar durante el spike: [checkout y OAuth de vendedores](https://www.mercadopago.com.mx/developers/es/docs/checkout-pro-preferences/how-tos/integrate-marketplace), [notificaciones de pago](https://www.mercadopago.com.mx/developers/es/docs/checkout-pro-preferences/payment-notifications). No se ha contratado ni verificado una cuenta comercial.
+Referencias oficiales a contrastar durante el spike: [Checkout Pro Orders](https://www.mercadopago.com.mx/developers/es/docs/checkout-pro-orders/overview), [crear order e idempotencia](https://www.mercadopago.com.mx/developers/es/docs/checkout-pro-orders/create-order), [marketplace y OAuth](https://www.mercadopago.com.mx/developers/es/docs/checkout-pro-preferences/how-tos/integrate-marketplace), [webhooks](https://www.mercadopago.com.mx/developers/es/docs/checkout-pro-orders/resources/notifications/webhooks). No se ha verificado una cuenta comercial ni sandbox. Usar el contrato de notificación correspondiente al flujo elegido y comprobar las capacidades; no mezclar endpoints por similitud.
 
 ## Criterios de aceptación
 

@@ -11,7 +11,7 @@ Dirección y límites, no instalación de paquetes. Las reglas comerciales viven
 | Persistencia | PostgreSQL aceptado; Drizzle preferido, probar migraciones con SQL específico |
 | Autenticación | Better Auth candidato; comparar integración y manejo de sesiones con proveedor gestionado. Una sola autoridad de membresías y permisos |
 | Repositorio | Monolito modular; web/API pueden convivir en un repo, sin Turborepo obligatorio |
-| Pagos | Checkout integrado en MVP; Mercado Pago alojado candidato sujeto a validación del flujo de fondos |
+| Pagos | Mercado Pago confirmado; Checkout Pro alojado como modalidad preferida, familia de API y vinculación de vendedores por validar |
 | Diferidos | Redis, BullMQ, realtime, Odoo, Expo, microservicios, runtime de asistentes propios y paquetes compartidos prematuros |
 
 No instalar tecnologías por aparecer en la tabla. La decisión concreta del framework, auth y despliegue se registra cuando se elige y se valida el primer recorrido.
@@ -34,7 +34,7 @@ Al existir dos módulos o una frontera real, hacer comprobable su dirección med
 - **I-TENANT-01:** el servidor deriva contexto efectivo de identidad y membresía, verifica pertenencia de sede/cancha/reserva/cuenta y referencias relacionadas. Un ID o rol aportado por cliente no otorga autoridad. Restricciones y claves foráneas refuerzan integridad tenant. Rutas públicas exponen datos mínimos, no contactos ajenos.
 - **I-BOOK-01:** toda adjudicación efectiva comparte la restricción de exclusión PostgreSQL. Intervalos semiabiertos, fin posterior a inicio, identidad inequívoca por cancha; mantenimiento, alta, extensión y ocurrencias compiten por la misma capacidad. Solicitudes sin retención no ocupan.
 - **I-BOOK-02:** horizonte recurrente coherente con disponibilidad publicada; materialización idempotente, conflicto explícito, no reservas invisibles.
-- **I-BOOK-03:** extensión no concede capacidad por reloj ni invade una reserva existente. Distinguir horario autorizado y uso físico; conservar el intervalo anterior si la escritura falla.
+- **I-BOOK-03:** extensión no concede capacidad por reloj ni invade una reserva existente. Distinguir horario autorizado y uso físico; conservar el intervalo anterior si la escritura falla. El cierre operativo acredita entrega; la falta de cierre en una visita vencida deja sujeta a confirmación la siguiente adjudicación afectada, conforme al [contrato de reservas](../domain/reservations.md). La exclusión SQL no detecta presencia física: coordinar esa decisión y cierre por cancha, sin degradar reservas ya confirmadas.
 - **I-CONF-01:** políticas tipadas y vigencia. Guardar condiciones aceptadas y permitir cambios solo por actores autorizados.
 - **I-PAY-01:** importes exactos, autoridad del servidor, correlación y aplicación única del efecto. Idempotencia en comandos reintentables y eventos externos. Separar pago, deuda y ocupación. No mantener transacción abierta mientras se consulta al proveedor.
 - **I-SESSION-01:** sesión y alcance capturado por operación; cambio de sede/identidad no debe mezclar datos, borradores ni resultados. No inventar logout, recuperación o revocación propios sin evaluar auth.
