@@ -24,7 +24,9 @@
     "test:integration": "node scripts/integration.ts",
     "check:architecture": "node scripts/architecture.ts",
     "check:docs": "node scripts/check-docs.mjs && node --test scripts/check-docs.test.mjs",
-    "smoke": "node scripts/smoke.ts"
+    "smoke": "node scripts/smoke.ts",
+    "smoke:journey": "node scripts/journey.ts",
+    "smoke:preview": "node --test scripts/preview.integration.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
