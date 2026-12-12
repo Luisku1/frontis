@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { unlinkSync, writeFileSync } from 'node:fs';
+import { rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { connectLocal, database, localState, port, statePath } from '../apps/api/src/infrastructure/postgres.ts';
 
@@ -40,6 +40,7 @@ async function main(action: string | undefined) {
     const container = ownedContainer(info, id);
     docker(...target, 'stop', container);
     unlinkSync(statePath);
+    for (const db of ['frontis_app', 'frontis_test']) rmSync(`.env.${db}.json`, { force: true });
     console.log('PostgreSQL H0 detenido (--rm, tmpfs).');
     return;
   }

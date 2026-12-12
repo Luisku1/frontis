@@ -11,7 +11,9 @@
   },
   "packageManager": "npm@11.17.0",
   "scripts": {
-    "db:up": "node scripts/db.ts up",
+    "db:up": "node scripts/db.ts up && node scripts/migrate.ts",
+    "db:migrate": "node scripts/migrate.ts",
+    "db:seed": "node scripts/seed.ts",
     "db:down": "node scripts/db.ts down",
     "dev": "node scripts/dev.ts",
     "build": "tsc -p apps/api && vite build apps/web",
