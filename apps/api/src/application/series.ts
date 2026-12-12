@@ -7,14 +7,15 @@ type Series = {
 };
 
 // Trabajar con fechas civiles. Cada hora local se convierte por separado en interval().
-async function range(db:Tx,court:Court,now:Date,first:string,through?:string) {
+async function range(db:Tx,court:Court,now:Date,first:string,renewing?:Series) {
   const {rows:[row]} = await db.query(`WITH bounds AS (
     SELECT ($1::timestamptz AT TIME ZONE $2)::date AS today
   ) SELECT (today+$3::int-1)::text AS last,
     ARRAY(SELECT (today+n)::text FROM generate_series(0,$3::int-1) n
     WHERE today+n >= $4::date AND (today+n-$4::date)%7=0
-      AND ($5::date IS NULL OR today+n>$5::date) ORDER BY n) AS days FROM bounds`,
-    [now,court.zone,court.horizon,first,through]);
+      AND ($5::date IS NULL OR (today+n>$5::date AND
+        ((today+n+$6::time) AT TIME ZONE $2)>$1::timestamptz)) ORDER BY n) AS days FROM bounds`,
+    [now,court.zone,court.horizon,first,renewing?.through,renewing?.start]);
   return row as {last:string;days:string[]};
 }
 
@@ -40,8 +41,9 @@ async function expand(db:Tx,actor:Actor,s:Series,dates:string[],now:Date) {
   }
 }
 
-export async function createSeries(db:Tx,actor:Actor,input:Input,now:Date) {
+export async function createSeries(db:Tx,actor:Actor,input:Input,clock:()=>Date) {
   const court = await lockCourt(db,actor,uuid(input.courtId));
+  const now = clock();
   current(input.version,court.version);
   if (court.deposit) owner(actor);
   const reason = text(input.reason,200,!court.deposit);
@@ -86,7 +88,7 @@ export async function renew(db:Tx,org:string,venue:string|null,now:Date) {
       to_char(local_start,'HH24:MI') AS start,minutes,through_day::text AS through
       FROM weekly_series WHERE active AND court_id=$1 ORDER BY id FOR UPDATE`,[row.court_id]);
     for (const s of series.rows) {
-      const {days,last} = await range(db,s.policy,now,s.first,s.through);
+      const {days,last} = await range(db,s.policy,now,s.first,s);
       if (s.through>=last) continue;
       await expand(db,actor,s,days,now);
       await db.query('UPDATE weekly_series SET through_day=$2 WHERE id=$1',[s.id,last]);

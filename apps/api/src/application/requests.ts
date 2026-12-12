@@ -36,14 +36,15 @@ export function published(pool: Pool, slug: string, date: string, now = new Date
   });
 }
 
-export function requestSlot(pool: Pool, secret: string, slug: string, key: string, input: Input, now = new Date()) {
+export function requestSlot(pool: Pool, secret: string, slug: string, key: string, input: Input, fixedTime?:Date) {
   return transaction(pool,async db => {
     const org = await business(db,slug);
     const token = createHmac('sha256',secret).update(`guest/${org.id}/${uuid(key)}`).digest('base64url');
     const actor = {org:org.id,user:'guest',venue:null,owner:false};
     const result = await once(db,'guest',org.id,key,input,async () => {
-      await renew(db,org.id,null,now);
+      await renew(db,org.id,null,fixedTime ?? new Date());
       const court = await lockCourt(db,actor,uuid(input.courtId));
+      const now = fixedTime ?? new Date();
       current(input.version,court.version);
       const slot = await interval(db,court,input,now);
       ensure(slot.starts > now,'Ese horario ya empezó.',409);
@@ -88,7 +89,7 @@ export async function inbox(db: Tx,actor: Actor,now: Date) {
       AND r.status IN ('pending','waiting','deposit') ORDER BY r.created_at,r.id`,[actor.org,actor.venue,now])).rows;
 }
 
-export async function decide(db: Tx,actor: Actor,input: Input,now: Date) {
+export async function decide(db: Tx,actor: Actor,input: Input,clock: ()=>Date) {
   const id = uuid(input.id);
   const {rows:[ref]} = await db.query('SELECT court_id FROM requests WHERE org_id=$1 AND id=$2',[actor.org,id]);
   ensure(ref,'Solicitud fuera de tu alcance.',403);
@@ -96,6 +97,7 @@ export async function decide(db: Tx,actor: Actor,input: Input,now: Date) {
   const {rows:[r]} = await db.query(`SELECT ${requestFields},r.policy,r.starts FROM requests r
     JOIN courts c ON r.court_id=c.id JOIN venues v ON v.id=c.venue_id WHERE r.id=$1 FOR UPDATE OF r`,[id]);
   current(input.version,r.version);
+  const now = clock();
   await releaseExpired(db,court,now);
   ensure(!(await db.query(`SELECT 1 FROM attempts a JOIN bookings b ON b.id=a.booking_id
     WHERE a.request_id=$1 AND b.status='hold'`,[id])).rowCount,'Hay un checkout vigente.',409);
@@ -126,8 +128,9 @@ export async function decide(db: Tx,actor: Actor,input: Input,now: Date) {
   return {id};
 }
 
-export async function visit(db: Tx,actor: Actor,input: Input,now: Date) {
+export async function visit(db: Tx,actor: Actor,input: Input,clock: ()=>Date) {
   const {court,booking:b} = await lockedBooking(db,actor,input);
+  const now = clock();
   if (input.action === 'start') {
     ensure(b.status==='confirmed' && b.starts<=now && now<b.ends,'Solo puedes iniciar durante el horario confirmado.',409);
     await verifyDelivery(db,court,now,now);

@@ -16,7 +16,7 @@ export function command(pool: Pool, user: string, key: string, input: Input, clo
       if (['book','block','approve','edit','series','extend'].includes(action)) {
         await renew(db,actor.org,actor.venue,clock());
       }
-      if (action==='series') return createSeries(db,actor,input,clock());
+      if (action==='series') return createSeries(db,actor,input,clock);
       if (['payment','extend','refund','reverse'].includes(action)) {
         const {booking,court} = await lockedBooking(db,actor,input);
         if (action !== 'extend') return settle(db,actor,booking,input);
@@ -25,11 +25,11 @@ export function command(pool: Pool, user: string, key: string, input: Input, clo
         await verifyDelivery(db,court,booking.starts,now);
         return extend(db,actor,court,booking,input,now);
       }
-      if (['start','close'].includes(action)) return visit(db,actor,input,clock());
-      if (['approve','reject','requestDeposit'].includes(action)) return decide(db,actor,input,clock());
+      if (['start','close'].includes(action)) return visit(db,actor,input,clock);
+      if (['approve','reject','requestDeposit'].includes(action)) return decide(db,actor,input,clock);
       if (['organization','venue','court'].includes(action)) return configure(db,actor,input);
-      if (['book','block'].includes(action)) return direct(db,actor,input,clock());
-      if (['edit','cancel'].includes(action)) return amend(db,actor,input,clock());
+      if (['book','block'].includes(action)) return direct(db,actor,input,clock);
+      if (['edit','cancel'].includes(action)) return amend(db,actor,input,clock);
       ensure(false, 'Acción desconocida.');
     });
   });

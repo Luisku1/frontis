@@ -108,8 +108,9 @@ export async function allocate(db: Tx, actor: Actor, court: Court, input: Input,
   return booking;
 }
 
-export async function direct(db: Tx, actor: Actor, input: Input, now: Date) {
+export async function direct(db: Tx, actor: Actor, input: Input, readClock: ()=>Date) {
   const court = await lockCourt(db, actor, uuid(input.courtId));
+  const now = readClock();
   const block = input.action === 'block';
   if (block) owner(actor);
   else {
@@ -120,8 +121,9 @@ export async function direct(db: Tx, actor: Actor, input: Input, now: Date) {
   return {id: booking.id};
 }
 
-export async function amend(db: Tx, actor: Actor, input: Input, now: Date) {
+export async function amend(db: Tx, actor: Actor, input: Input, readClock: ()=>Date) {
   const { court, booking: b } = await lockedBooking(db,actor,input);
+  const now = readClock();
   const cancel = input.action === 'cancel';
   ensure(!b.seriesId || cancel,'Para modificar una visita de serie, omite esa fecha y reserva de nuevo.',409);
   ensure(b.status === 'confirmed' || (b.status === 'block' && cancel), 'La ocupación ya no se puede modificar.',409);

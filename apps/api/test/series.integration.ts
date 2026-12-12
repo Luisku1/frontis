@@ -48,6 +48,15 @@ test('conflicto explícito, feriado, omisión individual y expansión concurrent
   assert.equal((await pool.query('SELECT FROM bookings WHERE series_id=$1',[id])).rowCount,8);
 });
 
+test('tras inactividad mayor al horizonte no crear visitas retroactivas ni impedir abrir la agenda',async t=>{
+  const {pool,orgId,user,run,booking,now} = await fixture(t);
+  await run({...booking,action:'series',omit:[]});
+  now.setTime(Date.parse('2026-10-14T19:00:00Z'));
+  const read = (date:string)=>agenda(pool,user,{orgId,date},now);
+  assert.equal((await read('2026-10-14')).bookings.length,0);
+  assert.equal((await read('2026-10-21')).bookings.length,1);
+});
+
 test('cancelación de serie conserva historia y pagos, revocación de renovaciones e independencia por sede',async t=>{
   const {pool,orgId,user,manager,run,booking,now,terms} = await fixture(t);
   const {id:venueId} = await run({action:'venue',name:'Otra',zone:'America/Mexico_City'});
