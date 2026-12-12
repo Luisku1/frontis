@@ -21,7 +21,7 @@
     "typecheck": "tsc --noEmit -p apps/api/tsconfig.check.json && tsc --noEmit -p apps/web",
     "typecheck:dependencies": "tsc --noEmit",
     "test": "node scripts/unit.ts",
-    "test:integration": "node scripts/integration.ts",
+    "test:integration": "node scripts/integration.ts --business",
     "check:architecture": "node scripts/architecture.ts",
     "check:docs": "node scripts/check-docs.mjs && node --test scripts/check-docs.test.mjs",
     "smoke": "node scripts/smoke.ts",
