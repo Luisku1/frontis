@@ -50,6 +50,13 @@ export function Dialog({ title, close, children }: {title: string; close: () => 
       window.confirm('La operación podría haberse registrado. Si sales, comprueba el resultado antes de repetirla.');
   }
   return <dialog aria-labelledby={id} ref={ref} onClose={close}
+    onClickCapture={e => {
+      const pending = e.currentTarget.querySelector('form[aria-busy="true"],form[data-uncertain="true"]');
+      if (pending && e.target instanceof Element && !pending.contains(e.target) && !e.target.closest('header')) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    }}
     onCancel={e => { if (!mayClose()) e.preventDefault(); }}>
     <header className="spread"><h1 id={id}>{title}</h1>
       <button type="button" className="icon" aria-label="Cerrar ventana"

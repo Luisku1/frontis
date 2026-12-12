@@ -31,7 +31,7 @@ export function register(api: FastifyInstance, pool: Pool, secret: string, origi
     }
   });
   api.setErrorHandler((error,req,reply) => {
-    if (error instanceof Problem) return reply.code(error.status).send({error:error.message, code:error.code});
+    if (error instanceof Problem) return reply.code(error.status).send({error:error.message, code:error.code, dates:error.dates});
     const failure = error as {code?:string;cause?:{code?:string};statusCode?:number};
     const code = failure.cause?.code ?? failure.code;
     if (code === '23P01') return reply.code(409).send({error:'El horario ya está ocupado.',code:'OCCUPIED'});

@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Advance, advance, Bill } from './account.tsx';
+import { Weekly } from './series.tsx';
+import { SeriesConflict } from './client.ts';
 import { quote } from './money.ts';
 import { type Booking, type Court, type Workspace, dateIn, hourIn, dayLabel, pesos, shiftDay, time, minutes } from './client.ts';
 import { Dialog, Field, Form, Icon, Select } from './ui.tsx';
@@ -37,6 +39,7 @@ function DayTable({ courts, bookings, open }: { courts: Court[]; bookings: Booki
             {booking ? <button type="button" className={`slot ${booking.status}`} onClick={() => open({court, start, booking})}>
               <strong>{booking.name || labels[booking.status]}</strong>
               <small>{booking.start} – {booking.end} · {labels[booking.status]}</small>
+              {booking.seriesId && <small>Serie semanal</small>}
               {booking.account && <small>{booking.account.balance ? `Saldo ${pesos(booking.account.balance)}` : 'Liquidada'}</small>}
               {booking.incident && <small>Verificar entrega</small>}
             </button> : <button type="button" className="available" aria-label={`Reservar ${court.name} a las ${start}`}
@@ -48,9 +51,10 @@ function DayTable({ courts, bookings, open }: { courts: Court[]; bookings: Booki
   </section>;
 }
 
-export function Calendar({space, changeDay}: {space: Workspace; changeDay: (day: string) => void}) {
+export function Calendar({space, changeDay, filter, setFilter}: {
+  space: Workspace; changeDay: (day: string) => void; filter: string; setFilter: (courtId:string) => void;
+}) {
   const {data, venue, day} = space;
-  const [filter, setFilter] = useState('');
   const [slot, setSlot] = useState<Slot | null>(null);
   const courts = data.courts.filter(c => c.venueId === venue?.id);
   const visible = courts.filter(c => !filter || c.id === filter);
@@ -98,6 +102,9 @@ function SlotDialog({ space, courts, slot, changeDay, close }: {
   const [mode, setMode] = useState(booking ? 'view' : 'new');
   const [court, setCourt] = useState(slot.court);
   const [duration, setDuration] = useState(booking?.minutes ?? 60);
+  const [weekly, repeat] = useState(false);
+  const [first, setFirst] = useState(day);
+  const [conflicts, setConflicts] = useState<string[]>([]);
   const estimate = Number.isInteger(duration) && duration > 0 && duration <= 1440 ? quote(court.rate, duration) : 0;
   const owner = space.membership.role === 'owner';
   const zone = space.venue?.zone ?? 'America/Mexico_City';
@@ -108,6 +115,11 @@ function SlotDialog({ space, courts, slot, changeDay, close }: {
     return () => window.clearInterval(timer);
   }, [booking]);
   const today = dateIn(zone);
+  const last = shiftDay(today, space.data.horizon - 1);
+  const dates: string[] = [];
+  if (weekly && first >= today && first <= last) {
+    for (let date = first; date <= last; date = shiftDay(date, 7)) dates.push(date);
+  }
   const now = hourIn(zone);
   const ended = booking && (day < today || (day === today && booking.end <= now));
   const canStart = booking && day === today && booking.start <= now && !ended;
@@ -127,6 +139,7 @@ function SlotDialog({ space, courts, slot, changeDay, close }: {
   </Dialog>;
   if (booking && mode === 'view') return <Dialog title={booking.name || labels[booking.status]} close={close}>
     <span className={`badge ${booking.status}`}>{labels[booking.status]}</span>
+    {booking.seriesId && <small>Visita de serie semanal</small>}
     <h2>{court.name} · {booking.start} – {booking.end}</h2>
     <p>{dayLabel(day)}</p>
     {booking.account && <>
@@ -156,7 +169,7 @@ function SlotDialog({ space, courts, slot, changeDay, close }: {
     <div className="row">
       {['confirmed','active'].includes(booking.status) && !ended && !booking.incident &&
         <button type="button" onClick={() => setMode('extend')}>Extender reserva</button>}
-      {booking.status === 'confirmed' && !extended && !booking.account?.payments.length &&
+      {booking.status === 'confirmed' && !extended && !booking.seriesId && !booking.account?.payments.length &&
         <button type="button" onClick={() => setMode('edit')}>Editar reserva</button>}
       {((booking.status === 'confirmed' && (!paid || owner)) || (booking.status === 'block' && owner)) && <button type="button" className="danger-link"
         onClick={() => setMode('cancel')}>{booking.status === 'block' ? 'Retirar bloqueo' : 'Cancelar reserva'}</button>}
@@ -164,6 +177,7 @@ function SlotDialog({ space, courts, slot, changeDay, close }: {
   </Dialog>;
   if (booking && mode === 'cancel') return <Dialog title={booking.status === 'block' ? 'Retirar bloqueo' : 'Cancelar reserva'} close={close}>
     <p>{court.name} · {day} · {booking.start} – {booking.end}</p>
+    {booking.seriesId && <p>Se omitirá solo esta fecha. El resto de la serie continúa.</p>}
     {paid > 0 && <p className="error">Quedará una devolución pendiente de {pesos(paid)} MXN. Contacta al responsable para resolverla.</p>}
     <Form submit="Confirmar cancelación" danger save={async (get, key) => {
       await command(key, 'cancel', { id: booking.id, version: booking.version, reason: get('reason') }, 'Horario liberado.');
@@ -173,13 +187,23 @@ function SlotDialog({ space, courts, slot, changeDay, close }: {
     </Form>
   </Dialog>;
   return <Dialog title={booking ? 'Editar reserva' : block ? 'Bloquear horario' : 'Nueva reserva'} close={close}>
-    <Form submit={booking ? 'Guardar cambios' : block ? 'Confirmar bloqueo' : 'Confirmar reserva'} save={async (get, key) => {
+    <Form submit={booking ? 'Guardar cambios' : block ? 'Confirmar bloqueo' : weekly ? 'Crear serie semanal' : 'Confirmar reserva'} save={async (get, key) => {
       const when = { date: get('date'), start: get('start'), minutes: Number(get('minutes')) };
       const who = { name: get('name'), contact: get('contact'), channel: get('channel'), notes: get('notes') };
       if (booking) {
         await command(key, 'edit', { id: booking.id, version: booking.version, ...when, ...who }, 'Reserva actualizada.');
       } else if (block) {
         await command(key, 'block', { courtId: court.id, ...when, reason: get('reason') }, 'Horario bloqueado.');
+      } else if (weekly) {
+        const omit = dates.filter(date => get(`skip-${date}`));
+        if (omit.length === dates.length) throw new Error('Conserva al menos una fecha dentro del horizonte.');
+        try {
+          await command(key,'series',{courtId:court.id,version:court.version,...when,...who,omit,
+            reason:get('reason') || undefined},'Serie semanal creada.');
+        } catch (error) {
+          if (error instanceof SeriesConflict) setConflicts(error.dates);
+          throw error;
+        }
       } else {
         await command(key, 'book', { courtId: court.id, ...when, ...who, version: court.version,
           ...advance(get) }, 'Reserva confirmada.');
@@ -189,16 +213,22 @@ function SlotDialog({ space, courts, slot, changeDay, close }: {
     }}>
       <div className="pair">
         <Select label="Cancha" name="court" value={court.id} disabled={!!booking}
-          onChange={e => setCourt(courts.find(c => c.id === e.target.value) ?? court)}>
+          onChange={e => {
+            const selected = courts.find(c => c.id === e.target.value) ?? court;
+            setCourt(selected);
+            setConflicts([]);
+            if (selected.deposit > 0 && !owner) repeat(false);
+          }}>
           {courts.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
         </Select>
-        <Field label="Fecha" name="date" type="date" defaultValue={day}/>
+        <Field label="Fecha" name="date" type="date" value={first} min={today} max={last}
+          onChange={e => {setFirst(e.target.value); setConflicts([]);}}/>
       </div>
       <div className="pair" key={court.id}>
         <Field label="Hora de inicio" type="time" name="start" min={court.open} max={court.close} step={court.step * 60}
-          defaultValue={slot.court.id === court.id ? slot.start : court.open}/>
+          defaultValue={slot.court.id === court.id ? slot.start : court.open} onChange={() => setConflicts([])}/>
         <Field label="Duración (minutos)" name="minutes" type="number" min={court.step} step={court.step}
-          value={duration || ''} onChange={e => setDuration(Number(e.target.value))}/>
+          value={duration || ''} onChange={e => {setDuration(Number(e.target.value)); setConflicts([]);}}/>
       </div>
       {!block && <>
         <small>{booking ? `Renta original ${pesos(booking.price)}` : `Tarifa ${pesos(court.rate)} MXN / hora · Estimado ${pesos(estimate)}`} · {court.open} – {court.close}</small>
@@ -213,7 +243,12 @@ function SlotDialog({ space, courts, slot, changeDay, close }: {
         <Field label="Notas (opcional)" name="notes" required={false} maxLength={500} defaultValue={booking?.notes}/>
       </>}
       {block && <Field name="reason" label="Motivo del bloqueo" maxLength={200}/>}
-      {!block && !booking && <Advance key={`${court.id}-${Math.min(court.deposit, estimate)}`}
+      {!block && !booking && (court.deposit && !owner ?
+        <small>Para crear una serie en esta cancha, el propietario debe autorizar la excepción de anticipo.</small> :
+        <label className="check"><input type="checkbox" name="weekly" checked={weekly}
+          onChange={e => {repeat(e.target.checked); setConflicts([]);}}/>Repetir cada semana</label>)}
+      {weekly && <Weekly key={`${court.id}-${first}`} conflicts={conflicts} dates={dates} waiver={court.deposit > 0}/>}
+      {!block && !booking && !weekly && <Advance key={`${court.id}-${Math.min(court.deposit, estimate)}`}
         owner={owner} required={Math.min(court.deposit, estimate)}/>}
     </Form>
   </Dialog>;

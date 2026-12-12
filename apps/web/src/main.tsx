@@ -1,7 +1,7 @@
 import { QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { type User, api, cache } from './client.ts';
+import { type User, api, cache, Disconnected, uncertainOnReload } from './client.ts';
 import { Desk } from './desk.tsx';
 import { Public, Tracking } from './public.tsx';
 import { Status } from './status.tsx';
@@ -60,15 +60,25 @@ function Login({ invitation = '' }) {
 function Staff() {
   const session = useQuery({ queryKey: ['me'], queryFn: () => api<User | null>('me') });
   if (session.isPending) return <main className="shell"><p role="status">Comprobando sesión…</p></main>;
-  if (session.error) return <main className="shell"><ErrorBox error={session.error}/>
+  if (session.error && (!session.data || !(session.error instanceof Disconnected))) return <main className="shell"><ErrorBox error={session.error}/>
     <button type="button" onClick={() => session.refetch()}>Reintentar</button></main>;
   const user = session.data;
-  return user ? <Desk key={user.id} user={user} /> : <Login />;
+  return user ? <><ErrorBox error={session.error}/><Desk key={user.id} user={user} /></> : <Login />;
+}
+
+function Recovery() {
+  const [needed, show] = useState(() => uncertainOnReload());
+  if (!needed) return null;
+  return <div role="alert" className="shell spread notice">
+    <p>Una operación quedó sin comprobar. Revisa el estado actualizado o consulta con recepción antes de repetirla.</p>
+    <button type="button" onClick={() => {uncertainOnReload(false); show(false);}}>Entendido</button>
+  </div>;
 }
 
 const root = document.getElementById('root');
 if (root) createRoot(root).render(
   <QueryClientProvider client={cache}>
+    {path !== '/estado' && <Recovery/>}
     {path === '/estado' ? <Status/> :
       path.startsWith('/b/') ? <Public slug={path.slice(3)}/> :
       path === '/seguimiento' ? <Tracking token={location.hash.slice(1)} /> :

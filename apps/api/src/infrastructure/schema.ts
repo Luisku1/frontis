@@ -24,6 +24,7 @@ export const bookings = pgTable('bookings', {
   originalEnd: timestamp('original_end', { withTimezone: true }).notNull(),
   status: text().notNull(),
   expires: timestamp({ withTimezone: true }),
+  seriesId: uuid('series_id'),
   name: text().notNull(),
   contact: text().notNull(),
   channel: text().notNull(),

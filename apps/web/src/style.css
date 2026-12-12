@@ -193,6 +193,10 @@ dialog::backdrop { background: #0b2e297d; overflow: hidden; overscroll-behavior:
 .status dd[data-ok=true] { color: var(--green); }
 .check { display: flex; align-items: center; gap: .6rem; }
 .check input { width: 1.4rem; height: 1.4rem; flex-shrink: 0; }
+.weekly { background: var(--soft); border-radius: .6rem; padding: 1rem; gap: .2rem; }
+.weekly legend { font-weight: bold; }
+.weekly .check { min-height: 2.8rem; }
+.weekly .conflict { color: var(--warning); }
 .public { max-width: 43rem; }
 .public .heading h1 { margin-block-start: .5rem; }
 .options { display: grid; grid-template-columns: repeat(auto-fit,minmax(8rem,1fr)); gap: .65rem; }
@@ -218,7 +222,8 @@ dialog::backdrop { background: #0b2e297d; overflow: hidden; overscroll-behavior:
   .topbar select, .venue select { max-width: min(13rem, 42vw); font-size: .93rem; }
   .topbar .row { gap: .2rem; }
   .navigation { gap: .1rem; }
-  nav { width: 100%; gap: .9rem; }
+  nav { width: 100%; gap: 0 .85rem; flex-wrap: wrap; }
+  nav button { min-height: 2.8rem; font-size: .88rem; padding-block: .6rem; }
   .heading { margin-block: 1rem; }
   .heading .row { width: 100%; gap: .4rem; }
   .heading button { flex: 1; padding-inline: .4rem; font-size: .9rem; }

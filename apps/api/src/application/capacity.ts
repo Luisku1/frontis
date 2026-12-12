@@ -123,6 +123,7 @@ export async function direct(db: Tx, actor: Actor, input: Input, now: Date) {
 export async function amend(db: Tx, actor: Actor, input: Input, now: Date) {
   const { court, booking: b } = await lockedBooking(db,actor,input);
   const cancel = input.action === 'cancel';
+  ensure(!b.seriesId || cancel,'Para modificar una visita de serie, omite esa fecha y reserva de nuevo.',409);
   ensure(b.status === 'confirmed' || (b.status === 'block' && cancel), 'La ocupación ya no se puede modificar.',409);
   if (b.status === 'block' || b.starts <= now) owner(actor);
   if (b.status!=='block') {
@@ -133,6 +134,8 @@ export async function amend(db: Tx, actor: Actor, input: Input, now: Date) {
   const reason = text(input.reason,200,!cancel);
   await audit(db,actor,b.id,cancel ? 'cancel':'edit',reason,b);
   if (cancel) {
+    if (b.seriesId) await db.query(`INSERT INTO omissions(series_id,local_day,reason)
+      SELECT series_id,local_day,$2 FROM bookings WHERE id=$1`,[b.id,reason]);
     await db.query("UPDATE bookings SET status='cancelled',version=version+1 WHERE id=$1",[b.id]);
   } else {
     await releaseExpired(db,court,now);

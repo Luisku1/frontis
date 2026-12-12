@@ -6,10 +6,31 @@ export const cache = new QueryClient({ defaultOptions: {
 } });
 
 export class Uncertain extends Error {}
+export class Disconnected extends Error {}
+
+// Solo una bandera por pestaña. El borrador y la clave de reintento viven en memoria.
+export function uncertainOnReload(value?: boolean) {
+  try {
+    const flag = 'frontis:unchecked';
+    if (value === false) sessionStorage.removeItem(flag);
+    if (value === true) sessionStorage.setItem(flag, '1');
+    return sessionStorage.getItem(flag) === '1';
+  } catch {
+    return false;
+  }
+}
+export class SeriesConflict extends Error {
+  dates: string[];
+  constructor(message: string, dates: string[]) {
+    super(message);
+    this.dates = dates;
+  }
+}
 
 export async function api<T>(path: string, payload?: object, key?: string): Promise<T> {
   let response: Response;
-  let data: T & { error?: string };
+  let data: T & { error?: string; code?: string; dates?: string[] };
+  if (key) uncertainOnReload(true);
   try {
     response = await fetch(`/api/${path}`, {
       method: payload ? 'POST' : 'GET',
@@ -19,13 +40,18 @@ export async function api<T>(path: string, payload?: object, key?: string): Prom
     data = await response.json();
   } catch {
     if (key) throw new Uncertain();
-    throw new Error('No se pudo comprobar la respuesta. Revisa la conexión.');
+    throw new Disconnected('No se pudo comprobar la respuesta. Revisa la conexión.');
   }
+  if (key && response.status < 500) uncertainOnReload(false);
   if (!response.ok) {
     if (response.status === 401 && !['me','login','accept'].includes(path)) {
       cache.setQueryData(['me'], null);
     }
     if (response.status >= 500 && key) throw new Uncertain();
+    if (response.status >= 500) throw new Disconnected('Servicio no disponible. Revisa la conexión e intenta actualizar.');
+    if (response.status === 409 && data.code === 'SERIES_CONFLICT' && data.dates) {
+      throw new SeriesConflict(data.error ?? 'Hay fechas ocupadas.', data.dates);
+    }
     if (path === 'me' && response.status === 401) return null as T;
     throw new Error(data.error || 'No se pudo completar la operación.');
   }
@@ -56,9 +82,13 @@ export type Movement = {
 export type Account = { total: number; paid: number; balance: number; extra: number; payments: Movement[]; refundDue: number };
 export type Refund = { id: string; courtId: string; name: string; amount: number; version: number };
 export type Review = { reference: string; cents: number; reason: string; paymentId: string };
+export type Series = {
+  id: string; courtId: string; name: string; date: string; start: string;
+  minutes: number; omissions: string[]; active: boolean;
+};
 export type Agenda = {
   venues: Venue[]; courts: Court[]; bookings: Booking[]; requests: Inquiry[];
-  refunds: Refund[]; reviews: Review[]; today: string; horizon: number;
+  refunds: Refund[]; reviews: Review[]; series: Series[]; today: string; horizon: number;
 };
 export type Workspace = {
   user: User; membership: Membership; data: Agenda; venue?: Venue; day: string;

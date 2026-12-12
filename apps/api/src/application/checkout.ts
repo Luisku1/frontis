@@ -5,6 +5,7 @@ import type { Gateway, VerifiedPayment } from '../infrastructure/preferences.ts'
 import { type Actor, audit, member, owner, transaction, type Tx } from './common.ts';
 import { allocate, interval, lockCourt, pilot, releaseExpired, verifyDelivery } from './capacity.ts';
 import { requestFields, tokenHash } from './requests.ts';
+import { renew } from './series.ts';
 
 type Gateways = ReadonlyMap<string,Gateway>;
 const system = () => new Date();
@@ -26,6 +27,7 @@ export async function checkout(pool:Pool,gateways:Gateways,token:string,key:stri
     ensure(ref,'Folio no encontrado.',404);
     const actor = service(ref.org_id);
     const gateway = receiver(gateways,actor.org);
+    await renew(db,actor.org,null,clock());
     const court = await lockCourt(db,actor,ref.court_id);
     const {rows:[r]} = await db.query(`SELECT ${requestFields},r.policy,r.starts FROM requests r
       JOIN courts c ON r.court_id=c.id JOIN venues v ON v.id=c.venue_id WHERE r.id=$1 FOR UPDATE OF r`,[ref.id]);

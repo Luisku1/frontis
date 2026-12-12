@@ -3,6 +3,7 @@ import { ensure, type Input, text, uuid, day } from '../domain/rules.ts';
 import { member, once, transaction } from './common.ts';
 import { amend, configure, direct, pilot, lockedBooking, releaseExpired, verifyDelivery } from './capacity.ts';
 import { reviews } from './checkout.ts';
+import { cancelSeries, createSeries, listSeries, renew } from './series.ts';
 import { extend, pendingRefunds, settle } from './accounts.ts';
 import { decide, inbox, visit } from './requests.ts';
 
@@ -11,6 +12,11 @@ export function command(pool: Pool, user: string, key: string, input: Input, clo
     const actor = await member(db,user,uuid(input.orgId));
     return once(db,user,actor.org,key,{...input,scope:actor.venue,owner:actor.owner},async () => {
       const action = text(input.action);
+      if (action==='cancelSeries') return cancelSeries(db,actor,input,clock);
+      if (['book','block','approve','edit','series','extend'].includes(action)) {
+        await renew(db,actor.org,actor.venue,clock());
+      }
+      if (action==='series') return createSeries(db,actor,input,clock());
       if (['payment','extend','refund','reverse'].includes(action)) {
         const {booking,court} = await lockedBooking(db,actor,input);
         if (action !== 'extend') return settle(db,actor,booking,input);
@@ -34,11 +40,12 @@ export function agenda(pool: Pool,user: string,input: Input,now = new Date()) {
     const actor = await member(db,user,uuid(input.orgId));
     const scope = [actor.org,actor.venue];
     const date = day(input.date);
+    await renew(db,actor.org,actor.venue,now);
     const venues = (await db.query(`SELECT id,name,zone FROM venues
       WHERE org_id=$1 AND ($2::uuid IS NULL OR id=$2) ORDER BY name,id`,scope)).rows;
     const courts = (await db.query(`SELECT id,venue_id AS "venueId",name,open,close,step,rate,deposit,unit,tolerance,version
       FROM courts WHERE org_id=$1 AND ($2::uuid IS NULL OR venue_id=$2) ORDER BY name,id`,scope)).rows;
-    const bookings = (await db.query(`SELECT b.id,b.court_id AS "courtId",b.name,b.contact,b.notes,b.channel,b.price,b.status,b.version,
+    const bookings = (await db.query(`SELECT b.id,b.court_id AS "courtId",b.series_id AS "seriesId",b.name,b.contact,b.notes,b.channel,b.price,b.status,b.version,
       to_char(b.starts AT TIME ZONE v.zone,'HH24:MI') AS start,to_char(b.ends AT TIME ZONE v.zone,'HH24:MI') AS end,
       extract(epoch FROM b.ends-b.starts)::int/60 AS minutes,b.actual_start AS "actualStart",b.actual_end AS "actualEnd",
       extract(epoch FROM b.original_end-b.starts)::int/60 AS "originalMinutes",
@@ -51,7 +58,8 @@ export function agenda(pool: Pool,user: string,input: Input,now = new Date()) {
       WHERE b.org_id=$1 AND ($2::uuid IS NULL OR c.venue_id=$2) AND (b.starts AT TIME ZONE v.zone)::date=$3
       AND b.status NOT IN ('expired','cancelled') AND (b.status<>'hold' OR b.expires>$4)
       ORDER BY b.starts`,[...scope,date,now])).rows;
-    return { venues, courts, bookings, reviews:await reviews(db,actor), refunds:await pendingRefunds(db,actor),requests:await inbox(db,actor,now), horizon:pilot.horizon,
+    return { venues, courts, bookings, series:await listSeries(db,actor), reviews:await reviews(db,actor),
+      refunds:await pendingRefunds(db,actor),requests:await inbox(db,actor,now), horizon:pilot.horizon,
       today: new Intl.DateTimeFormat('sv-SE',{timeZone:venues[0]?.zone ?? 'UTC'}).format(now) };
   });
 }

@@ -1,6 +1,7 @@
 export class Problem extends Error {
   readonly status: number;
   readonly code: string;
+  dates?: string[];
   constructor(message: string, status = 400, code = 'INVALID') {
     super(message);
     this.status = status;

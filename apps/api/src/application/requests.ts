@@ -4,6 +4,7 @@ import { day, ensure, type Input, integer, person, rent, text, uuid } from '../d
 import { allocate, type Court, interval, lockCourt, lockedBooking, pilot, releaseExpired, verifyDelivery } from './capacity.ts';
 import { type Actor, audit, current, once, owner, transaction, type Tx } from './common.ts';
 import { upfront } from './accounts.ts';
+import { renew } from './series.ts';
 
 export function tokenHash(value: string) {
   return createHash('sha256').update(value).digest('hex');
@@ -19,6 +20,7 @@ export function published(pool: Pool, slug: string, date: string, now = new Date
   return transaction(pool,async db => {
     day(date);
     const org = await business(db,slug);
+    await renew(db,org.id,null,now);
     const venues = (await db.query(`SELECT id,name,zone FROM venues WHERE org_id=$1 AND
       $2::date - ($3::timestamptz AT TIME ZONE zone)::date BETWEEN 0 AND $4 ORDER BY name,id`,
       [org.id,date,now,pilot.horizon-1])).rows;
@@ -40,6 +42,7 @@ export function requestSlot(pool: Pool, secret: string, slug: string, key: strin
     const token = createHmac('sha256',secret).update(`guest/${org.id}/${uuid(key)}`).digest('base64url');
     const actor = {org:org.id,user:'guest',venue:null,owner:false};
     const result = await once(db,'guest',org.id,key,input,async () => {
+      await renew(db,org.id,null,now);
       const court = await lockCourt(db,actor,uuid(input.courtId));
       current(input.version,court.version);
       const slot = await interval(db,court,input,now);

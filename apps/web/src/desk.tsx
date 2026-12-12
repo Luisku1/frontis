@@ -4,7 +4,8 @@ import { Settings, Team } from './settings.tsx';
 import { Calendar } from './calendar.tsx';
 import { Requests } from './requests.tsx';
 import { Refunds, Reviews } from './account.tsx';
-import { type User, type Workspace, type Agenda, type Membership, cache, api, dateIn } from './client.ts';
+import { SeriesList } from './series.tsx';
+import { type User, type Workspace, type Agenda, type Membership, cache, api, dateIn, Disconnected } from './client.ts';
 import { Brand, ErrorBox, Icon } from './ui.tsx';
 
 export function Desk({ user }: {user: User}) {
@@ -49,13 +50,14 @@ function Office({ user, membership }: {user: User; membership: Membership}) {
   const [view, setView] = useState('Agenda');
   const [day, setDay] = useState(() => dateIn('America/Mexico_City'));
   const [venueId, setVenue] = useState('');
+  const [courtId, setCourt] = useState('');
   const [notice, setNotice] = useState('');
   const { data, error, isFetching, refetch } = useQuery({
     queryKey: ['agenda', user.id, orgId, day],
     queryFn: () => api<Agenda>(`agenda?${new URLSearchParams({ orgId, date: day })}`),
   });
   const venue = data?.venues.find(v => v.id === venueId) ?? data?.venues[0];
-  const pages = ['Agenda', 'Solicitudes', ...(role === 'owner' ? ['Devoluciones', 'Conciliación', 'Configuración', 'Equipo'] : [])];
+  const pages = ['Agenda', 'Solicitudes', 'Series', ...(role === 'owner' ? ['Devoluciones', 'Conciliación', 'Configuración', 'Equipo'] : [])];
   async function refresh(message: string) {
     setNotice(message);
     await cache.invalidateQueries();
@@ -80,6 +82,7 @@ function Office({ user, membership }: {user: User; membership: Membership}) {
             const selected = data.venues.find(item => item.id === e.target.value);
             if (selected) {
               setVenue(selected.id);
+              setCourt('');
               setDay(dateIn(selected.zone));
               setNotice('');
             }
@@ -97,9 +100,10 @@ function Office({ user, membership }: {user: User; membership: Membership}) {
     <ErrorBox error={error}/>
     {error && <button type="button" onClick={() => setDay(dateIn(venue?.zone ?? 'America/Mexico_City'))}>Hoy</button>}
     {!space && isFetching && <p role="status">Consultando agenda…</p>}
-    {space && !error && <div key={venue?.id}>
-      {view === 'Agenda' && <Calendar space={space} changeDay={setDay}/>}
+    {space && (!error || error instanceof Disconnected) && <div key={venue?.id}>
+      {view === 'Agenda' && <Calendar space={space} changeDay={setDay} filter={courtId} setFilter={setCourt}/>}
       {view === 'Solicitudes' && <Requests space={space}/>}
+      {view === 'Series' && <SeriesList space={space}/>}
       {view === 'Devoluciones' && <Refunds space={space}/>}
       {view === 'Conciliación' && <Reviews space={space}/>}
       {view === 'Configuración' && <Settings space={space}/>}
