@@ -22,4 +22,11 @@ test('integración obligatoria distingue éxito, fallo, cero casos, filtro y omi
   assert.equal(check(''), 2);
   assert.equal(check("test.skip('skip', () => {})"), 2);
   assert.equal(check("test('ok', () => {})", '--test-name-pattern=NO_MATCH_H0'), 2);
+  for (const [suite, expected] of [
+    ['', 2], ["test.skip('skip', () => {})", 2], ["test.todo('pendiente')", 2],
+    ["test('nueva', () => { throw Error() })", 1], ["test('nueva', () => {})", 0],
+  ] as const) {
+    writeFileSync(join(cwd, 'apps/api/test/new.integration.ts'), `import test from 'node:test';\n${suite}`);
+    assert.equal(check("test('ok', () => {})"), expected);
+  }
 });

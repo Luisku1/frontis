@@ -17,7 +17,7 @@
     "build": "tsc -p apps/api && vite build apps/web",
     "lint": "biome lint --error-on-warnings apps scripts",
     "typecheck": "tsc --noEmit",
-    "test": "node --test apps/api/test/health.test.ts scripts/db.test.ts scripts/architecture.test.ts scripts/integration.test.ts",
+    "test": "node scripts/unit.ts",
     "test:integration": "node scripts/integration.ts",
     "check:architecture": "node scripts/architecture.ts",
     "check:docs": "node scripts/check-docs.mjs && node --test scripts/check-docs.test.mjs",
