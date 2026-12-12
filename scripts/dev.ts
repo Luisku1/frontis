@@ -10,7 +10,7 @@ try {
     server: {
       host: '127.0.0.1', port: Number(process.env.FRONTIS_WEB_PORT ?? 5107), strictPort: true,
       fs: { allow: [resolve('apps/web'), resolve('node_modules')] },
-      proxy: { '^/(health|ready)$': api.listeningOrigin },
+      proxy: { '^/(health|ready)$': api.listeningOrigin, '/api/': api.listeningOrigin },
     },
   });
   await web.listen();

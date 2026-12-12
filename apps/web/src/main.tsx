@@ -1,51 +1,72 @@
-import { useEffect, useState } from 'react';
+import { QueryClientProvider, useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { type User, api, cache } from './client.ts';
+import { Desk } from './desk.tsx';
+import { Status } from './status.tsx';
+import { Brand, ErrorBox, Field, Form } from './ui.tsx';
 import './style.css';
 
-async function check(path: string, expected: string) {
-  try {
-    const response = await fetch(path, { signal: AbortSignal.timeout(5000) });
-    const { status } = await response.json();
-    if (response.status === 200 && status === expected) return 'Disponible';
-    if (response.status === 503 && status === 'unavailable') return 'No disponible';
-  } catch {
-    // Falló el transporte. No se puede inferir el estado del servicio.
-  }
-  return 'Sin respuesta';
+const path = location.pathname;
+const invite = path === '/invitar' ? location.hash.slice(1) : '';
+if (invite) history.replaceState(null, '', path);
+
+function Login({ invitation = '' }) {
+  const [accepted, setAccepted] = useState(false);
+  const enrolling = !!invitation && !accepted;
+  const [show, setShow] = useState(false);
+  return <main className="entrance">
+    <div className="court-art"><Brand />
+      <svg aria-hidden="true" viewBox="0 0 460 500" width="460" height="500" fill="none">
+        <g stroke="#b4e0b5" strokeWidth="2.8" transform="rotate(-28,190,250)">
+          <path d="M32-80v720h390V-80ZM82-80v720M372-80v720M82 36h290M82 490h290M227 36v454" />
+          <path d="M24 263h406" strokeWidth="6" />
+        </g>
+        <circle cx="316" cy="340" r="25" fill="#0a4036"/>
+        <circle cx="316" cy="323" r="25" fill="#e5fb6e"/>
+        <path d="M298 306q31 7 40 27M291 320q16 6 23 27" stroke="#fff" strokeWidth="2"/>
+      </svg>
+    </div>
+    <section className="entry-panel">
+      <small className="eyebrow">Acceso de personal</small>
+      <h1>{enrolling ? 'Activa tu invitación' : 'Iniciar sesión'}</h1>
+      {accepted && <p role="status">Invitación aceptada. Inicia sesión con tu correo.</p>}
+      {enrolling && <p>Usa el correo invitado al iniciar sesión. Si ya tienes una cuenta, escribe tu contraseña actual.</p>}
+      <Form key={String(enrolling)} submit={enrolling ? 'Aceptar invitación' : 'Entrar'} save={async get => {
+        const password = get('password');
+        if (enrolling) {
+          await api('accept', { token: invitation, name: get('name').trim(), password });
+          setAccepted(true);
+        } else {
+          await api('login', { email: get('email').trim(), password });
+          location.replace('/');
+        }
+      }}>
+        {enrolling ? <Field label="Nombre" name="name" maxLength={80} autoComplete="name" /> :
+          <Field label="Correo electrónico" type="email" name="email" autoComplete="username"
+            autoCapitalize="none" spellCheck={false} />}
+        <Field label="Contraseña" name="password" type={show ? 'text' : 'password'}
+          autoComplete={enrolling ? 'new-password' : 'current-password'} />
+        <button type="button" className="link" aria-pressed={show} onClick={() => setShow(!show)}>
+          {show ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+        </button>
+      </Form>
+    </section>
+  </main>;
 }
 
-function Status() {
-  const [result, setResult] = useState<string[]>([]);
-  const [busy, setBusy] = useState(true);
-  useEffect(() => {
-    if (!busy) return;
-    Promise.all([check('/health', 'ok'), check('/ready', 'ready')]).then((values) => {
-      setResult(values);
-      setBusy(false);
-    });
-  }, [busy]);
-
-  return (
-    <main>
-      <header><strong>Frontis</strong><span>Local · H0</span></header>
-      <h1>Estado de los servicios</h1>
-      <dl aria-live="polite" aria-atomic="true">
-        {['API', 'PostgreSQL'].map((label, index) => (
-          <div key={label}>
-            <dt>{label}<code>{index === 0 ? '/health' : '/ready'}</code></dt>
-            <dd data-ok={result[index] === 'Disponible'}>{result[index] ?? '—'}</dd>
-          </div>
-        ))}
-      </dl>
-      <button type="button" aria-disabled={busy} onClick={() => !busy && setBusy(true)}>
-        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-          <path d="M20 5v6h-6M4 19v-6h6M20 11a8 8 0 0 0-15-3M4 13a8 8 0 0 0 15 3" />
-        </svg>
-        {busy ? 'Comprobando…' : 'Volver a comprobar'}
-      </button>
-    </main>
-  );
+function Staff() {
+  const session = useQuery({ queryKey: ['me'], queryFn: () => api<User | null>('me') });
+  if (session.isPending) return <main className="shell"><p role="status">Comprobando sesión…</p></main>;
+  if (session.error) return <main className="shell"><ErrorBox error={session.error}/>
+    <button type="button" onClick={() => session.refetch()}>Reintentar</button></main>;
+  const user = session.data;
+  return user ? <Desk key={user.id} user={user} /> : <Login />;
 }
 
 const root = document.getElementById('root');
-if (root) createRoot(root).render(<Status />);
+if (root) createRoot(root).render(
+  <QueryClientProvider client={cache}>
+    {path === '/estado' ? <Status/> : invite ? <Login invitation={invite}/> : <Staff/>}
+  </QueryClientProvider>,
+);

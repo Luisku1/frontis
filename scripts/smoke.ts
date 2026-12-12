@@ -17,7 +17,7 @@ try {
     page.on('pageerror', (error) => errors.push(error.name));
     const health = page.waitForResponse(`${origin}/health`);
     const ready = page.waitForResponse(`${origin}/ready`);
-    const [live, db] = await Promise.all([health, ready, page.goto(origin)]);
+    const [live, db] = await Promise.all([health, ready, page.goto(`${origin}/estado`)]);
     assert.equal(live.status(), 200);
     assert.equal(db.status(), offline ? 503 : 200);
     for (const response of [live, db]) {
