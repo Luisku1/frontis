@@ -1,0 +1,5 @@
+{
+  "files": {
+    "includes": ["**", "!!apps/api/dist", "!!apps/web/dist"]
+  }
+}
