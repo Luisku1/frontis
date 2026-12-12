@@ -18,7 +18,7 @@ Los valores de [.env.example](../../.env.example) son opcionales. Para cambiarlo
 | Prueba SQL obligatoria con PostgreSQL activo | `npm run test:integration` |
 | Aplicar migraciones o crear los dos negocios locales | `npm run db:migrate` y `npm run db:seed`. El arranque `db:up` ya incluye migración |
 | Recorrido con desarrollo activo y seed local | `npm run smoke:journey` crea una cancha, reserva, cancela, invita y revoca un gestor sintético. Comprueba otro negocio y abre el formulario público móvil sin enviarlo |
-| Consulta del build con datos aislados | `npm run build` y `npm run smoke:preview` con PostgreSQL y Chrome. Inicia una instancia temporal en loopback sobre frontis_test y comprueba cuentas, reparto, seguimiento y serie |
+| Consulta del build con datos aislados | `npm run build` y `npm run smoke:preview` con PostgreSQL y Chrome. Inicia una instancia temporal en loopback sobre frontis_test y comprueba cuentas, reparto, seguimiento, horarios fijos, cambio de cancha en móvil y actualización de la agenda con un segundo empleado |
 | Instalación limpia con Docker local | `npm run smoke:deploy` requiere Docker Compose, Chrome o Edge y el puerto local 15107 libre. Crea un proyecto temporal con volúmenes propios, comprueba alta inicial, reserva simultánea con solicitud pública, espera, aprobación, permisos y persistencia al recrear los contenedores. Al terminar elimina los contenedores y volúmenes de esa prueba |
 | Web y API con desarrollo activo | `npm run smoke` usa Chrome instalado o `FRONTIS_BROWSER=msedge` para Edge. Capturas en `test-results/`. El viewport móvil y el toque se emulan |
 | Comprobación documental cuando corresponda | `npm run check:docs` agrupa los dos comandos de abajo |

@@ -190,6 +190,10 @@ thead small { font-size: .78rem; font-weight: 450; margin-top: .12rem; }
 .public-link { display: inline-flex; align-items: center; justify-content: center; min-height: 2.875rem; min-width: 2.875rem; gap: .35rem; margin-inline-end: .65rem; }
 .navigation { border-bottom: 1px solid var(--line); flex-wrap: nowrap; gap: .75rem; }
 .navigation > .row { flex-shrink: 0; flex-wrap: nowrap; gap: .3rem; }
+.sync { display: flex; align-items: center; gap: .35rem; color: var(--muted); font-size: .8rem; white-space: nowrap; }
+.sync::before { content: ""; width: .45rem; height: .45rem; border-radius: 50%; background: var(--green); }
+.sync[data-paused="true"]::before, .sync[data-offline="true"]::before { background: currentColor; }
+.sync[data-offline="true"] { color: var(--warning); }
 nav { display: flex; gap: clamp(.85rem, 1.65vw, 1.75rem); overflow: auto; }
 .heading { margin-block: 1.5rem 1.25rem; }
 .heading :where(p) { margin-top: .32rem; font-size: 1rem; }
@@ -227,6 +231,7 @@ thead th {
 }
 tbody th, thead th:where(:first-child) { position: sticky; left: 0; min-width: 4.8rem; width: 4.8rem; }
 .hour th { font-weight: 700; color: var(--ink); }
+tbody th[aria-current="time"] { color: var(--green); background: var(--soft); box-shadow: inset 3px 0 var(--green); }
 .court-title { display: flex; gap: .7rem; align-items: center; overflow-wrap: anywhere; }
 .court-title svg { width: 1.75rem; height: 1.75rem; color: var(--green); stroke-width: 1.4; }
 thead th:first-child { z-index: 3; text-align: center; color: var(--green); }
@@ -369,7 +374,9 @@ dialog header { padding-bottom: .7rem; border-bottom: 1px solid var(--line); }
   .navigation { flex-wrap: wrap; gap: 0; }
   nav { width: 100%; border-bottom: 1px solid var(--line); }
   .navigation > .row { width: 100%; justify-content: space-between; }
+  .navigation .venue { min-width: 0; flex-wrap: nowrap; }
   .venue select { max-width: 55vw; }
+  .sync { margin-inline-start: auto; }
   .schedule-details { grid-template-columns: minmax(0,1fr) auto; }
   .schedule-details > div:nth-child(2) { grid-row: 2; }
   .schedule-details .badge { justify-self: end; }
@@ -407,10 +414,36 @@ dialog header { padding-bottom: .7rem; border-bottom: 1px solid var(--line); }
   .heading { margin-block: 1rem; }
   .heading .row { width: 100%; gap: .4rem; }
   .heading button { flex: 1; padding-inline: .4rem; font-size: .9rem; }
-  .tools { gap: .5rem; }
+  .tools { gap: .5rem; margin-bottom: .5rem; }
   .tools .row { flex-wrap: nowrap; width: 100%; }
   .day-picker, .tools input { flex: 1; }
-  .tools :where(select) { width: 100%; }
+  .time-navigation { display: flex; align-items: center; gap: .4rem; margin-bottom: .6rem; flex-wrap: wrap; }
+  .time-navigation :is(button, select) {
+    min-height: 2.75rem; padding-inline: .55rem; font-size: .875rem; font-weight: 550; border-color: var(--line);
+  }
+  .time-navigation button { flex: 1 0 auto; gap: .35rem; }
+  .time-navigation strong { color: var(--green); }
+  .time-jump { position: relative; flex: 1 1 6rem; }
+  .time-jump :where(svg) { position: absolute; top: 50%; transform: translateY(-50%); left: .55rem; color: var(--green); width: 1rem; pointer-events: none; }
+  .time-navigation .time-jump select { padding-inline-start: 1.8rem; }
+  .grid-wrap { max-height: max(20rem, 100dvh - 27.5rem); scroll-padding: 0; }
+  /* Solo las filas deben despejar el encabezado al recibir foco, las flechas se quedan fijas. */
+  .grid-wrap tbody :where(button) { scroll-margin-top: 4rem; }
+  .grid-wrap:focus-visible { outline-offset: 1px; }
+  .grid-wrap table { table-layout: fixed; }
+  .grid-wrap thead th { min-width: 0; padding: .38rem .2rem; }
+  .grid-wrap :is(tbody th, thead th:first-child) { width: 4.2rem; min-width: 4.2rem; }
+  .court-navigation { display: flex; align-items: center; color: var(--green); text-align: center; }
+  .court-navigation button.icon { min-width: 2.75rem; min-height: 2.75rem; }
+  .court-navigation :where(button:focus-visible) { outline-offset: -3px; }
+  .court-choice { position: relative; flex: 1; min-width: 0; align-content: center; min-height: 2.75rem; border-radius: .45rem; }
+  .court-choice > div { display: flex; align-items: center; justify-content: center; gap: .2rem; }
+  .court-choice strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .court-choice :where(svg) { width: 1rem; }
+  .court-choice :where(select) { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; }
+  .court-choice:focus-within { outline: 2px solid var(--focus); }
+  .action-cell .slot-options { top: .3rem; right: .3rem; min-width: 2.75rem; min-height: 2.75rem; }
+  .action-cell .slot { padding-inline-end: 3.4rem; }
   .panel, dialog { padding: 1rem; }
   .schedule-help { display: grid; grid-template-columns: auto 1fr; padding: 1rem; align-items: start; gap: .7rem; }
   .schedule-help button { grid-column: 2; margin-left: 0; justify-self: start; }
@@ -418,7 +451,7 @@ dialog header { padding-bottom: .7rem; border-bottom: 1px solid var(--line); }
   .slot-menu { position-area: none; inset: auto .5rem .5rem; width: auto; max-height: 78dvh; }
   .slot-menu :where(button) { min-height: 2.9rem; }
   .agenda-footer p:last-child { display: none; }
-  .action-cell:has(.request-count) .slot { padding-inline-end: .6rem; padding-top: 2.9rem; }
+  .action-cell:has(.request-count) .slot { padding-inline-end: .6rem; padding-top: 3.2rem; }
   .action-cell:has(.request-count) .available { padding-inline-start: .6rem; }
 }
 @media (max-width: 33rem) {
@@ -430,6 +463,12 @@ dialog header { padding-bottom: .7rem; border-bottom: 1px solid var(--line); }
   .schedule-details button { justify-self: stretch; }
 }
 @media (max-width: 22rem) {
+  .time-jump svg { display: none; }
+  .time-navigation .time-jump select { padding-inline-start: .4rem; }
+  .time-jump { flex-basis: 5rem; }
+  .time-navigation :where(button) { padding-inline: .35rem; }
+  .court-choice small { font-size: .73rem; }
+  .day-picker input { padding-inline: 0; font-size: .9rem; }
   .shell { width: calc(100% - 1.25rem); }
   .pair { grid-template-columns: 1fr; }
   .heading button svg { display: none; }

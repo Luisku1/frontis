@@ -1,5 +1,6 @@
 import { type ComponentProps, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { Uncertain } from './client.ts';
+import { useAgendaInteraction } from './agenda-sync.ts';
 
 export function Brand() {
   return <strong className="brand">Frontis</strong>;
@@ -99,8 +100,12 @@ export function ThemePicker() {
 export function DateFilter({value, commit, ...props}: {
   value: string; commit: (day: string) => void; min?: string; max?: string; id?: string; 'aria-label'?: string;
 }) {
+  const [editing, setEditing] = useState(false);
+  useAgendaInteraction(editing);
   return <input key={value} type="date" name="date" defaultValue={value} enterKeyHint="done" {...props}
+    onFocus={() => setEditing(true)}
     onBlur={({currentTarget: input}) => {
+      setEditing(false);
       if (!input.value || !input.validity.valid) input.value = value;
       else if (input.value !== value) commit(input.value);
     }}
@@ -127,6 +132,7 @@ export function ErrorBox({ error }: {error: Error | null}) {
 }
 
 export function Dialog({ title, close, children }: {title: string; close: () => void; children: ReactNode}) {
+  useAgendaInteraction(true);
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
   useEffect(() => {

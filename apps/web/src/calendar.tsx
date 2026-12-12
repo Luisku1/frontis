@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { CourtNavigation, TimeNavigation, useCompactAgenda } from './court-navigation.tsx';
 import { Advance, advance, Bill } from './account.tsx';
 import { Weekly } from './series.tsx';
 import { SeriesConflict } from './client.ts';
@@ -56,10 +57,22 @@ function slotMenu(slot: Slot, owner: boolean, space: Workspace, today: string, n
   return actions;
 }
 
-function DayTable({ courts, space, open, choose, today, now, available }: {
+function DayTable({ courts, space, open, choose, today, now, available, mobileCourts, select }: {
   courts: Court[]; space: Workspace; open: (slot: Slot) => void; choose: (selection: RequestSelection) => void;
   today: string; now: string; available: ReturnType<typeof openings>;
+  mobileCourts?: Court[]; select: (id: string) => void;
 }) {
+  const grid = useRef<HTMLElement>(null);
+  const [scrollable, setScrollable] = useState(false);
+  useEffect(() => {
+    const root = grid.current;
+    const table = root?.querySelector('table');
+    if (!root || !table) return;
+    const resize = new ResizeObserver(() => setScrollable(root.scrollHeight > root.clientHeight || root.scrollWidth > root.clientWidth));
+    resize.observe(root);
+    resize.observe(table);
+    return () => resize.disconnect();
+  },[]);
   const {bookings, requests} = space.data;
   const owner = space.membership.role === 'owner';
   const pending = requests.filter(item => item.date === space.day &&
@@ -74,16 +87,21 @@ function DayTable({ courts, space, open, choose, today, now, available }: {
   }
   const rows = [...boundaries].sort((a,b) => a-b).slice(0,-1);
   const durations = new Map(available.map(s => [`${s.court.id}/${s.start}`, s.duration]));
-  return <section className="grid-wrap" aria-label="Agenda por cancha">
+  const current = space.day === today ? rows.find((t,i) => t <= minutes(now) &&
+    minutes(now) < (rows[i+1] ?? Math.max(...boundaries))) : undefined;
+  return <>
+    {mobileCourts && <TimeNavigation grid={grid} rows={rows} current={current} next={available[0]?.start}/>}
+    <section className="grid-wrap" aria-label="Agenda por cancha" tabIndex={scrollable ? 0 : undefined} ref={grid}>
     <table>
       <caption className="sr">Horarios por cancha del {dayLabel(space.day)}</caption>
       <thead><tr><th scope="col"><Icon name="clock"/><span className="sr">Hora</span></th>
-        {courts.map(c => <th key={c.id} scope="col">
-          <div className="court-title"><Icon name="court"/><div>{c.name}<small>{pesos(c.rate)} / h</small></div></div>
+        {courts.map(c => <th key={mobileCourts ? 'selected' : c.id} scope="col" aria-label={c.name}>
+          {mobileCourts ? <CourtNavigation grid={grid} courts={mobileCourts} court={c} select={select}/> :
+            <div className="court-title"><Icon name="court"/><div>{c.name}<small>{pesos(c.rate)} / h</small></div></div>}
         </th>)}
       </tr></thead>
-      <tbody>{rows.map(minute => <tr key={minute} className={minute % 60 === 0 ? 'hour' : undefined}>
-        <th scope="row">{time(minute)}</th>
+      <tbody>{rows.map(minute => <tr key={minute} data-minute={minute} className={minute % 60 === 0 ? 'hour' : undefined}>
+        <th scope="row" aria-current={minute === current ? 'time' : undefined}>{time(minute)}</th>
         {courts.map(court => {
           const start = time(minute);
           const booking = bookings.find(b => b.courtId === court.id && b.start <= start && start < b.end);
@@ -117,7 +135,8 @@ function DayTable({ courts, space, open, choose, today, now, available }: {
         })}
       </tr>)}</tbody>
     </table>
-  </section>;
+    </section>
+  </>;
 }
 
 export function Calendar({space, changeDay, filter, setFilter}: {
@@ -132,7 +151,9 @@ export function Calendar({space, changeDay, filter, setFilter}: {
     return () => window.clearInterval(timer);
   }, []);
   const courts = data.courts.filter(c => c.venueId === venue?.id);
-  const visible = courts.filter(c => !filter || c.id === filter);
+  const compact = useCompactAgenda();
+  const selected = courts.find(c => c.id === filter) ?? (compact ? courts[0] : undefined);
+  const visible = selected ? [selected] : courts;
   const first = visible[0];
   const today = venue ? dateIn(venue.zone) : data.today;
   const now = hourIn(venue?.zone ?? 'America/Mexico_City');
@@ -162,14 +183,15 @@ export function Calendar({space, changeDay, filter, setFilter}: {
             <button type="button" className="icon" aria-label="Día siguiente" onClick={() => changeDay(shiftDay(day, 1))}><Icon name="right"/></button>
           </div>
         </div>
-        <select aria-label="Filtrar cancha" value={filter} onChange={e => setFilter(e.target.value)}>
+        {!compact && <select aria-label="Filtrar cancha" value={selected?.id ?? ''} onChange={e => setFilter(e.target.value)}>
           <option value="">Todas las canchas</option>
           {courts.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-        </select>
+        </select>}
       </div>
       {!next && <p className="muted" role="status">{day < today ? 'Fecha pasada. Puedes consultar las reservas de ese día.' :
         day >= shiftDay(today, data.horizon) ? 'Esta fecha aún no admite reservas.' : 'No quedan horarios disponibles para esta selección.'}</p>}
-      <DayTable courts={visible} space={space} open={setSlot} choose={choose} today={today} now={now} available={available}/>
+      <DayTable courts={visible} space={space} open={setSlot} choose={choose} today={today} now={now}
+        available={available} mobileCourts={compact ? courts : undefined} select={setFilter}/>
       <div className="spread agenda-footer">
         <p className="muted">Hora local · {venue?.zone}</p>
         <p className="muted">Acciones del horario con clic derecho, Shift + F10 o el botón de tres puntos.</p>

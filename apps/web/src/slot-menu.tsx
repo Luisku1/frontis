@@ -1,5 +1,6 @@
 import { type ComponentProps, type ReactNode, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Icon } from './ui.tsx';
+import { useAgendaInteraction } from './agenda-sync.ts';
 
 export type SlotAction = {
   text: string; icon: ComponentProps<typeof Icon>['name']; run: () => void;
@@ -39,6 +40,7 @@ export function ActionCell({title, summary, indicator, rowSpan, children, action
   const source = useRef<HTMLElement | null>(null);
   const enter = useRef(false);
   const [expanded, setExpanded] = useState(false);
+  useAgendaInteraction(expanded);
 
   function dismiss(restore = false) {
     if (popovers) panel.current?.hidePopover();

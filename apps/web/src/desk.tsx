@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
+import { AgendaInteractions, refreshMs } from './agenda-sync.ts';
 import { Settings, Team } from './settings.tsx';
 import { Calendar } from './calendar.tsx';
 import { Requests } from './requests.tsx';
@@ -67,11 +68,34 @@ function Office({ user, membership }: {user: User; membership: Membership}) {
   const [venueId, setVenue] = useState('');
   const [courtId, setCourt] = useState('');
   const [notice, setNotice] = useState('');
-  const { data, error, isFetching, refetch } = useQuery({
+  const [interactions, countInteraction] = useState(0);
+  const watching = view === 'Agenda' || view === 'Solicitudes';
+  const paused = watching && interactions > 0;
+  const { data, error, isFetching, isPaused, dataUpdatedAt, refetch } = useQuery({
     queryKey: ['agenda', user.id, ...scopeOf(membership), day],
     queryFn: () => api<Agenda>(`agenda?${new URLSearchParams({ orgId, date: day })}`),
+    refetchInterval: watching && !paused ? refreshMs : false,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: paused ? false : 'always',
+    refetchOnReconnect: !paused,
   });
+  // Descartar también una lectura ya en curso. Las escrituras y /me son independientes.
+  useLayoutEffect(() => {
+    if (paused) void cache.cancelQueries({queryKey:['agenda']});
+  },[paused]);
+  useEffect(() => {
+    if (watching && !paused && dataUpdatedAt && !error && Date.now() - dataUpdatedAt >= refreshMs) {
+      void refetch({cancelRefetch:false});
+    }
+  },[watching, paused, dataUpdatedAt, error, refetch]);
   const venue = data?.venues.find(v => v.id === venueId) ?? data?.venues[0];
+  const currentId = venue?.id;
+  useEffect(() => {
+    if (currentId && !venueId) setVenue(currentId);
+  },[currentId,venueId]);
+  const unavailable = isPaused || error instanceof Disconnected;
+  const lastCheck = dataUpdatedAt ? new Date(dataUpdatedAt).toLocaleTimeString('es-MX',
+    {hour:'2-digit', minute:'2-digit', hourCycle:'h23', timeZone:venue?.zone}) : '';
   function navigate(tab: string) {
     setView(tab);
     setNotice('');
@@ -122,6 +146,11 @@ function Office({ user, membership }: {user: User; membership: Membership}) {
             {data.venues.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
           </select>
         </div>}
+        {watching && data && <div className="sync" data-offline={unavailable} data-paused={paused}
+          title={`Última actualización a las ${lastCheck}. Consulta automática cada ${refreshMs / 1000} segundos.`}>
+          <span role="status">{unavailable ? 'Sin actualizar' : paused ? 'En pausa' : 'Auto'}</span>
+          {!unavailable && !paused && <time dateTime={new Date(dataUpdatedAt).toISOString()}>{lastCheck}</time>}
+        </div>}
         <button type="button" className="icon" aria-label="Actualizar" title="Actualizar" disabled={isFetching}
           onClick={() => { setNotice(''); refetch(); }}><Icon name="refresh"/></button>
       </div>
@@ -130,11 +159,14 @@ function Office({ user, membership }: {user: User; membership: Membership}) {
       <button type="button" className="icon" aria-label="Descartar aviso" onClick={() => setNotice('')}><Icon name="close"/></button>
     </div>}
     <ErrorBox error={error}/>
-    {error && <button type="button" onClick={() => setDay(dateIn(venue?.zone ?? 'America/Mexico_City'))}>Hoy</button>}
+    {isPaused && !error && <p className="error" role="status">Sin conexión. La agenda se actualizará al reconectar.</p>}
+    {error && !space && <button type="button" onClick={() => setDay(dateIn(venue?.zone ?? 'America/Mexico_City'))}>Hoy</button>}
     {!space && isFetching && <p role="status">Consultando agenda…</p>}
     {space && (!error || error instanceof Disconnected) && <div key={venue?.id}>
-      {view === 'Agenda' && <Calendar space={space} changeDay={setDay} filter={courtId} setFilter={setCourt}/>}
-      {view === 'Solicitudes' && <Requests space={space}/>}
+      <AgendaInteractions.Provider value={countInteraction}>
+        {view === 'Agenda' && <Calendar space={space} changeDay={setDay} filter={courtId} setFilter={setCourt}/>}
+        {view === 'Solicitudes' && <Requests space={space}/>}
+      </AgendaInteractions.Provider>
       {view === 'Horarios fijos' && <SeriesList space={space} goToAgenda={() => navigate('Agenda')}/>}
       {view === 'Devoluciones' && <Refunds space={space}/>}
       {view === 'Conciliación' && <Reviews space={space}/>}

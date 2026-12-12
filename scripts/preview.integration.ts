@@ -101,8 +101,37 @@ async function verifySlotMenu(page: Page) {
   await dismiss();
 }
 
+async function checkCourtNavigation(page: Page) {
+  const grid = page.getByRole('region',{name:'Agenda por cancha'});
+  const hour = page.getByRole('combobox',{name:'Ir a hora'});
+  const court = page.getByRole('combobox',{name:'Filtrar cancha'});
+  const firstVisible = () => grid.evaluate(root => {
+    const top = root.querySelector('thead th')?.getBoundingClientRect().bottom ?? 0;
+    return [...root.querySelectorAll('tbody tr')].find(r => r.getBoundingClientRect().bottom > top+1)?.getAttribute('data-minute');
+  });
+  await hour.selectOption({label:'14:00'});
+  assert.equal(await firstVisible(),'840');
+  await page.getByRole('button',{name:'Cancha siguiente'}).click();
+  await grid.getByRole('columnheader',{name:'Frontón 2',exact:true}).waitFor();
+  assert.equal(await firstVisible(),'840');
+  await page.getByRole('button',{name:'Cancha anterior'}).click();
+  await court.selectOption({label:'Squash'});
+  await grid.getByRole('columnheader',{name:'Squash'}).waitFor();
+  assert.equal(await firstVisible(),'840');
+  await page.setViewportSize({width:320,height:680});
+  assert.equal(await grid.getByRole('columnheader').count(),2);
+  assert.ok(await grid.evaluate(root => root.clientWidth === root.scrollWidth));
+  await capture(page,'agenda-compacta');
+  await page.getByRole('button',{name:/Primer libre/}).click();
+  assert.equal(await firstVisible(),'360');
+  await page.setViewportSize({width:390,height:844});
+  await court.selectOption({label:'Frontón'});
+  await hour.selectOption({label:'10:00'});
+  assert.equal(await firstVisible(),'600');
+}
+
 test('consulta aislada del build · agenda, acciones, cuenta, calculadora y seguimiento privado', async t => {
-  const {pool,orgId,slug,booking,terms} = await fixture(t);
+  const {pool,orgId,slug,booking,terms,manager} = await fixture(t);
   const api = Fastify();
   const secret = randomBytes(32).toString('hex');
   let ready = false;
@@ -145,7 +174,7 @@ test('consulta aislada del build · agenda, acciones, cuenta, calculadora y segu
   await command(pool,user,randomUUID(),{orgId,id,version:1,action:'extend',minutes:10});
   const holiday = new Date(Date.parse(date)+7*86400000).toISOString().slice(0,10);
   const second = await command(pool,user,randomUUID(),{orgId,...terms,name:'Frontón 2'});
-  const third = await command(pool,user,randomUUID(),{orgId,...terms,name:'Squash',rate:25000});
+  const third = await command(pool,user,randomUUID(),{orgId,...terms,name:'Squash',rate:25000,step:60});
   await command(pool,user,randomUUID(),{...booking,courtId:second.id,orgId,date,action:'series',start:'11:00',
     name:'Grupo semanal',omit:[holiday]});
   await command(pool,user,randomUUID(),{...booking,courtId:third.id,orgId,date,action:'block',start:'12:00',reason:'Cierre local'});
@@ -276,6 +305,7 @@ test('consulta aislada del build · agenda, acciones, cuenta, calculadora y segu
     await desk.getByRole('combobox',{name:'Tema'}).selectOption('dark');
     await capture(desk,'agenda-oscura');
     await desk.setViewportSize({width:390,height:844});
+    await checkCourtNavigation(desk);
     await capture(desk,'agenda-movil');
     const trigger = desk.getByRole('button',{name:/Acciones de Frontón · 10:00/});
     await trigger.click();
@@ -300,6 +330,40 @@ test('consulta aislada del build · agenda, acciones, cuenta, calculadora y segu
     await capture(desk,'horario-fijo-formulario');
     await desk.keyboard.press('Escape');
     await desk.close();
+
+    step = 'actualización entre recepción y gestor';
+    const watch = await open(true);
+    await watch.clock.install();
+    let reads = 0;
+    watch.on('request', r => { if (new URL(r.url()).pathname === '/api/agenda') reads++; });
+    await watch.goto(origin);
+    await watch.getByLabel('Correo electrónico').fill(email);
+    await watch.getByLabel('Contraseña').fill(password);
+    await watch.getByRole('button',{name:'Entrar',exact:true}).tap();
+    const day = watch.getByLabel('Día de agenda');
+    await day.fill(date);
+    await day.press('Enter');
+    await watch.getByText(appointment,{exact:true}).waitFor();
+    await watch.getByLabel('Filtrar cancha').selectOption({label:'Squash'});
+    await watch.getByLabel('Ir a hora').selectOption({label:'15:00'});
+    const cell = watch.getByRole('button',{name:'Reservar Squash a las 15:00'});
+    await cell.tap();
+    const draft = watch.getByLabel('Responsable',{exact:true});
+    await draft.fill('Borrador de recepción');
+    const before = reads;
+    const other = await command(pool,manager,randomUUID(),{...booking,orgId,date,courtId:third.id,start:'15:00',name:'Reserva del gestor'});
+    await watch.clock.fastForward(31000);
+    assert.equal(reads,before);
+    assert.equal(await draft.inputValue(),'Borrador de recepción');
+    await watch.getByRole('button',{name:'Cerrar ventana'}).tap();
+    await watch.getByText('Reserva del gestor',{exact:true}).waitFor();
+    assert.equal(await day.inputValue(),date);
+    assert.equal(await watch.getByLabel('Filtrar cancha').inputValue(),third.id);
+    await command(pool,manager,randomUUID(),{orgId,id:other.id,action:'cancel',version:1,reason:'Cambio de turno'});
+    await watch.clock.fastForward(16000);
+    await cell.waitFor();
+    assert.equal(await watch.getByText('Reserva del gestor',{exact:true}).count(),0);
+    await watch.close();
 
     step = 'seguimiento móvil';
     const mobile = await open(true);

@@ -35,6 +35,8 @@ Abrir [Recepción](http://127.0.0.1:5107) con `alameda@example.test` o `pinos@ex
 
 En Agenda, seleccionar una celda para reservar, marcar repetición semanal u omitir fechas. El propietario puede bloquear y reabrir horarios. Probar la [página de Alameda](http://127.0.0.1:5107/b/alameda) en otra ventana y conservar el enlace privado. En Solicitudes revisar el contacto y aprobar el turno. Abrir la reserva para consultar saldo, registrar un anticipo comprobado, dividir el importe o extender. Iniciar y cerrar la visita durante la operación. Para probar el rol de gestor, generar una invitación en Equipo y abrirla en otra sesión.
 
+Agenda y Solicitudes consultan los cambios cada 15 segundos con la pestaña visible. Al editar la fecha o abrir un menú de horario o un formulario, se pausa la consulta automática. En móvil se muestra una cancha a la vez. Usa las flechas o toca el nombre de la cancha para cambiarla. El selector de hora y los accesos a la hora actual y al primer turno libre desplazan la agenda sin crear una reserva.
+
 Ver [estado local](http://127.0.0.1:5107/estado). En otra terminal ejecutar `npm run test:integration` y, con Chrome instalado, `npm run smoke` y `npm run smoke:journey`. Para finalizar, detener desarrollo con Ctrl+C y ejecutar `npm run db:down`. Los datos son desechables. La [guía de validación](docs/engineering/validation.md) describe pruebas, capturas, límites y recuperación.
 
 ## Despliegue de prueba en Dokploy
