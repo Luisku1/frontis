@@ -2,9 +2,36 @@
 
 Objetivo: que un agente encuentre el contexto correcto, modifique una unidad pequeña y compruebe su resultado sin multiplicar procesos. Este documento describe controles existentes y siguientes controles cuando exista código, no autoriza despliegues ni una suite por cada tarea.
 
-## Control disponible
+## Entorno local H0
 
-Desde la raíz (Node.js 22 y Git):
+Partir del [arranque del README](../../README.md#arranque-local) en una raíz limpia. Usar las versiones exactas en [.nvmrc](../../.nvmrc) y [package.json](../../package.json). En PowerShell se puede usar `npm.cmd`. El lockfile único y `npm ci` instalan también herramientas de desarrollo con scripts de terceros desactivados. La primera instalación requiere acceso al registro npm y la imagen oficial de PostgreSQL. No se instalan dependencias globales.
+
+Los valores de [.env.example](../../.env.example) son opcionales. Para cambiarlos, definir variables de proceso en las terminales correspondientes antes de ejecutar los comandos. No hace falta un archivo .env. Solo usar puertos locales libres. La API escucha en 127.0.0.1:4107 y Vite en 127.0.0.1:5107 por defecto. Los cambios de API requieren reiniciar desarrollo. La web consulta `/health` (proceso vivo) y `/ready` (conexión e identidad de la base local). El identificador de respuesta `x-request-id` corresponde a `reqId` en los logs.
+
+| Necesidad | Comando en raíz |
+| --- | --- |
+| Tipos estrictos y lint de fuentes y scripts | `npm run typecheck` y `npm run lint` |
+| Compilar API y web | `npm run build` genera `apps/api/dist` y `apps/web/dist`. Solo esos directorios generados quedan fuera del lint de las apps |
+| Prueba focal | `node --test apps/api/test/health.test.ts` o `node --test scripts/architecture.test.ts` |
+| Unidad y regresiones del harness | `npm test` |
+| [Dirección de dependencias](../architecture/foundation.md#dependencias) | `npm run check:architecture` |
+| Prueba SQL obligatoria con PostgreSQL activo | `npm run test:integration` |
+| Web y API con desarrollo activo | `npm run smoke` usa Chrome instalado o `FRONTIS_BROWSER=msedge` para Edge. Capturas en `test-results/`. El viewport móvil y el toque se emulan |
+| Comprobación documental cuando corresponda | `npm run check:docs` agrupa los dos comandos de abajo |
+
+### PostgreSQL desechable y casos negativos
+
+`npm run db:up` usa Docker local, un contenedor Linux `frontis-h0-pg` con PostgreSQL 16.15 Alpine por digest, tmpfs y 127.0.0.1:55483. Solo una instancia por host. [El script](../../scripts/db.ts) genera acceso efímero exclusivo de esta prueba en `.env.frontis-h0.json`, ignorado por Git. No compartir, imprimir ni reutilizar el archivo. No se acepta una URL de base de datos. El cliente exige identidad de clúster, usuario y base propios antes de operar. El usuario de prueba crea extensiones dentro de este contenedor. No trasladar esos privilegios a la aplicación.
+
+La [sonda](../../apps/api/test/postgres.ts) crea tabla y extensión propias, observa dos sesiones en contención real, verifica el conflicto, rangos contiguos, grupo distinto, intervalo vacío y rollback. Revierte el DDL y comprueba la ausencia de los objetos. Ejecutar en serie. El comando exige casos ejecutados, sin omisiones ni filtros. Invocar directamente el runner de Node sobre un archivo vacío puede contar el archivo como éxito. Esta sonda no acredita el modelo ni los casos de negocio del [ADR 0001](../adr/0001-booking-exclusion.md).
+
+Con desarrollo aún activo, ejecutar `npm run db:down`. Comprueba contexto, nombre, etiqueta de propiedad, imagen y puerto antes de detener por ID completo. El contenedor se elimina al parar. Se pierde todo su contenido. Con la base ausente, `npm run smoke -- --without-db` exige 200 y 503 respectivamente. `npm run test:integration` debe fallar y `npm run test:integration -- --test-name-pattern=NO_MATCH_H0` debe rechazar la selección. El [test de regresión](../../scripts/integration.test.ts) usa copias temporales. Finalizar desarrollo con Ctrl+C.
+
+Ante un fallo de migración, retirar solo el contenedor validado con `db:down` y volver a crear con `db:up`. Si Docker cayó y dejó estado local, recuperar el mismo contexto y verificar con `docker ps -a --filter name=^/frontis-h0-pg$` que la consulta tuvo éxito y que no existe el contenedor antes de apartar únicamente el archivo efímero de este checkout a una ubicación privada. Si hay conflicto de identidad, contexto incierto o inspección fallida, detenerse y revisar. No forzar la limpieza por nombre.
+
+## Documentación sin instalar dependencias
+
+Desde la raíz con Node.js y Git:
 
 ```sh
 node scripts/check-docs.mjs
@@ -50,9 +77,9 @@ Se permite reparar tooling, mejorar instrucciones de descubrimiento y añadir co
 
 No hacer obligatorio un piloto de evaluación por cada PR normal. Evaluar cambios del harness con tareas representativas comparables, registrando revisión, contexto, modelo si se conoce, aceptación, fallos, intervenciones y tiempo efectivo. La cantidad de tokens/agentes no es un indicador de calidad.
 
-## Próximos controles, aún no implementados
+## Próximos controles
 
-Con H0 del [plan inicial](../roadmap/initial-delivery.md): fijar runtime y dependencias (lockfile), scaffold mínimo arrancable, datos sintéticos y PostgreSQL desechable sin credenciales de negocio. Definir y demostrar comandos reproducibles de tipos, lint, tests focales, integración, build y checks de documentación. Aplicar regla real de dependencias de [arquitectura](../architecture/foundation.md): fixtures positivo/negativo en H0; consumidores reales en F1 al existir módulos. No simular un PASS por falta de aplicación. La aprobación independiente de H0 es previa al Bloque A.
+El [plan inicial](../roadmap/initial-delivery.md) exige revisión independiente en G0 y autorización expresa antes del Bloque A. En A1 comprobar los límites en módulos reales y las garantías de ocupación y aislamiento con PostgreSQL.
 
 Con publicación: mantener la validación focal en desarrollo y gates de integración/release acordados. Separar evidencia local, revisión del candidato, artefacto inmutable, QA y autorización de despliegue. Aún no existe CI/CD de aplicación configurado por esta entrega.
 

@@ -2,7 +2,7 @@
 
 SaaS para operar centros deportivos y, progresivamente, descubrir canchas y organizar partidos. Frontis aloja la página de reservas de cada negocio y monetiza inicialmente mediante una suscripción mensual. El negocio recibe directamente los fondos de sus clientes.
 
-**Estado:** cimentación de producto, dominio y harness. No existe todavía una aplicación web/API ejecutable. El MVP incluye agenda de recepción, reserva pública, aprobación, pago online y operación básica de visitas. No es un ERP ni un marketplace completo.
+**Estado H0.** El entorno local muestra el estado de la API y de PostgreSQL. Las funciones del MVP siguen pendientes de revisión G0 y autorización explícita del propietario.
 
 ## Fuentes designadas
 
@@ -20,17 +20,18 @@ SaaS para operar centros deportivos y, progresivamente, descubrir canchas y orga
 
 El código y las pruebas acreditarán la implementación; las decisiones pendientes siguen identificadas en sus contratos. Actualizar únicamente la fuente propietaria de cada cambio. Git conserva los estados históricos.
 
-## Verificación disponible ahora
+## Arranque local
 
-Desde la raíz, con Node.js 22 y Git:
+Desde un clon limpio, con Git, Node.js 24.19.0, npm 11.17.0 y Docker local en modo Linux, ejecutar desde la raíz.
 
 ```sh
-node scripts/check-docs.mjs
-node --test scripts/check-docs.test.mjs
+npm ci
+npm run db:up
+npm run dev
 ```
 
-El primer comando verifica destinos de enlaces Markdown locales inline; el segundo comprueba el propio verificador. No son pruebas de aplicación ni de PostgreSQL. Todavía no instalar dependencias por aparecer como candidatas en arquitectura.
+Abrir [estado local](http://127.0.0.1:5107). En otra terminal ejecutar `npm run test:integration` y `npm run smoke` con Chrome instalado. Para finalizar, detener desarrollo con Ctrl+C y ejecutar `npm run db:down`. Los datos son desechables. La [guía de validación](docs/engineering/validation.md) describe requisitos, comandos focales, pruebas negativas y recuperación.
 
-## Siguiente incremento
+## Alcance
 
-Ejecutar primero H0 del [plan de implementación inicial](docs/roadmap/initial-delivery.md), que prepara y verifica el harness mínimo. Detenerse para revisión independiente; la autorización de H0 no autoriza iniciar el Bloque A. Tras aprobación explícita, construir las unidades funcionales acotadas del plan. Los demás trabajos ordinarios siguen las reglas de AGENTS.md, no este programa temporal.
+H0 termina en G0 del [plan de implementación inicial](docs/roadmap/initial-delivery.md). La sonda SQL solo comprueba el mecanismo de exclusión. No hay esquema de reservas, identidad ni cobros. El Bloque A requiere revisión independiente y autorización posterior.

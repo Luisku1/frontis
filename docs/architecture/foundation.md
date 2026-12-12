@@ -14,7 +14,7 @@ Dirección y límites, no instalación de paquetes. Las reglas comerciales viven
 | Pagos | Mercado Pago confirmado; Checkout Pro alojado como modalidad preferida, familia de API y vinculación de vendedores por validar |
 | Diferidos | Redis, BullMQ, realtime, Odoo, Expo, microservicios, runtime de asistentes propios y paquetes compartidos prematuros |
 
-No instalar tecnologías por aparecer en la tabla. La decisión concreta del framework, auth y despliegue se registra cuando se elige y se valida el primer recorrido.
+En H0 se evalúan de forma reversible dos workspaces npm, React con Vite y Fastify con `pg`. El script de desarrollo inicia ambos servidores en loopback. Vite redirige las dos sondas a Fastify. La composición conecta el transporte con la comprobación local de PostgreSQL. El SQL de integración vive en pruebas. El scaffold no elige una autoridad de membresía, ORM ni plataforma de despliegue. Revisar en G0 antes del primer recorrido.
 
 ## Dependencias
 
@@ -27,7 +27,9 @@ UI -> contrato HTTP -> controller/route -> caso de uso
 
 El transporte interpreta y valida entradas; el caso de uso aplica autorización efectiva y coordina la operación. Las reglas de dominio no dependen de HTTP, React ni SDK del proveedor. Los servicios no importan controladores; módulos se comunican por operaciones públicas, no por detalles internos. UI no decide dinero ni autorización. Reutilizar componentes y contratos sin un framework CRUD universal ni cinco capas para una lectura sencilla.
 
-Al existir dos módulos o una frontera real, hacer comprobable su dirección mediante lint o prueba estructural de imports; empezar prohibiendo aplicación/dominio -> transporte y dominio -> infraestructura. Resolver imports reales (incluidos alias), no solo buscar una palabra. La garantía inter-módulo debe permitir interfaces públicas legítimas. No crear un checker vacuo antes del scaffold.
+El [control de arquitectura](../../scripts/architecture.ts) recorre fuentes TypeScript de `apps/*/src` y `packages/*/src` incluidas en el tsconfig raíz. Resuelve rutas y alias con TypeScript, incluyendo imports de tipos, reexportaciones, `require` e imports dinámicos literales. Rechaza referencias sin resolver e imports calculados. Omite estilos CSS. Sigue dependencias locales transitivas. Las carpetas `application`, `services` y `domain` no pueden depender de HTTP, rutas o controladores. `domain` tampoco puede depender de `infrastructure`, `infra`, React o los drivers reconocidos. Mantener las capas bajo esas convenciones. Los alias de TypeScript no configuran por sí solos la resolución en Node.
+
+La [prueba estructural](../../scripts/architecture.test.ts) acredita las prohibiciones mediante fixtures. El scaffold aún no contiene módulos de negocio. Al incorporarlos, comprobar los consumidores reales, las rutas de ejecución y las interfaces públicas. El análisis estático no demuestra aislamiento de datos ni la semántica de código arbitrario.
 
 ## Invariantes transversales
 
