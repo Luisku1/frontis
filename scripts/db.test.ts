@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { parseState } from '../apps/api/src/infrastructure/postgres.ts';
 import { ownedContainer, requireLocal } from './db.ts';
+
+test('un estado local inválido no se reproduce en el error', () => {
+  assert.throws(() => parseState('MARCADOR_SINTETICO_INVALIDO'), { message: 'Estado H0 ilegible' });
+  assert.throws(() => parseState('null'), { message: 'Estado H0 inválido' });
+});
 
 test('limpieza solo por ID completo del contenedor local propio', () => {
   requireLocal('unix:///var/run/docker.sock');

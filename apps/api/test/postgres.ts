@@ -33,10 +33,11 @@ test('PostgreSQL H0 · migración, exclusión concurrente y reversión', async (
       try {
         await a.query('BEGIN');
         await a.query(insert, [1, start, end]);
-        const conflict = assert.rejects(
+        // Capturar también un fallo de la aserción mientras se observa el bloqueo.
+        const conflict = Promise.allSettled([assert.rejects(
           b.query(insert, [1, '2000-01-01T10:30Z', '2000-01-01T11:30Z']),
           { code: '23P01' },
-        );
+        )]);
         // Observar la espera antes del COMMIT, sin asumir que dormir implica concurrencia.
         try {
           for (let n = 0; ; n++) {
@@ -48,7 +49,8 @@ test('PostgreSQL H0 · migración, exclusión concurrente y reversión', async (
           await a.query('COMMIT');
         } finally {
           await a.query('ROLLBACK');
-          await conflict;
+          const [outcome] = await conflict;
+          if (outcome.status === 'rejected') throw outcome.reason;
         }
         assert.equal((await b.query('SELECT * FROM h0_probe')).rowCount, 1);
         console.log(`PID ${pidB} esperó a ${pidA}. Un único registro, conflicto 23P01.`);

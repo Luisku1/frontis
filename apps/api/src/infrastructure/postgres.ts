@@ -5,12 +5,23 @@ export const statePath = '.env.frontis-h0.json';
 export const database = 'frontis_h0';
 export const port = 55483;
 
-export function localState(): { id: string; password: string } {
-  const state = JSON.parse(readFileSync(statePath, 'utf8'));
-  if (!/^[0-9a-f]{32}$/.test(state.id) || !/^[0-9a-f]{64}$/.test(state.password)) {
+export function parseState(raw: string): { id: string; password: string } {
+  let state;
+  try {
+    state = JSON.parse(raw);
+  } catch {
+    // El error nativo podría incluir parte del archivo.
+    throw new Error('Estado H0 ilegible');
+  }
+  if (typeof state?.id !== 'string' || typeof state.password !== 'string' ||
+      !/^[0-9a-f]{32}$/.test(state.id) || !/^[0-9a-f]{64}$/.test(state.password)) {
     throw new Error('Estado H0 inválido');
   }
   return state;
+}
+
+export function localState() {
+  return parseState(readFileSync(statePath, 'utf8'));
 }
 
 // No se acepta una URL ni un destino suministrado por el entorno.
