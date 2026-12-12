@@ -2,7 +2,7 @@
 
 Objetivo: que un agente encuentre el contexto correcto, modifique una unidad pequeña y compruebe su resultado sin multiplicar procesos. Este documento describe controles existentes y siguientes controles cuando exista código, no autoriza despliegues ni una suite por cada tarea.
 
-## Entorno local H0
+## Entorno local
 
 Partir del [arranque del README](../../README.md#arranque-local) en una raíz limpia. Usar las versiones exactas en [.nvmrc](../../.nvmrc) y [package.json](../../package.json). En PowerShell se puede usar `npm.cmd`. El lockfile único y `npm ci` instalan también herramientas de desarrollo con scripts de terceros desactivados. La primera instalación requiere acceso al registro npm y la imagen oficial de PostgreSQL. No se instalan dependencias globales.
 
@@ -16,10 +16,19 @@ Los valores de [.env.example](../../.env.example) son opcionales. Para cambiarlo
 | Unidad y regresiones del harness | `npm test` |
 | [Dirección de dependencias](../architecture/foundation.md#dependencias) | `npm run check:architecture` |
 | Prueba SQL obligatoria con PostgreSQL activo | `npm run test:integration` |
+| Aplicar migraciones o crear los dos negocios locales | `npm run db:migrate` y `npm run db:seed`. El arranque `db:up` ya incluye migración |
+| Recorrido con desarrollo activo y seed local | `npm run smoke:journey` crea una cancha, reserva, cancela, invita y revoca un gestor sintético. Comprueba otro negocio y abre el formulario público móvil sin enviarlo |
+| Consulta del build con datos aislados | `npm run build` y `npm run smoke:preview` con PostgreSQL y Chrome. Inicia una instancia temporal en loopback sobre frontis_test y comprueba cuentas, reparto, seguimiento y serie |
 | Web y API con desarrollo activo | `npm run smoke` usa Chrome instalado o `FRONTIS_BROWSER=msedge` para Edge. Capturas en `test-results/`. El viewport móvil y el toque se emulan |
 | Comprobación documental cuando corresponda | `npm run check:docs` agrupa los dos comandos de abajo |
 
 ### PostgreSQL desechable y casos negativos
+
+El [migrador local](../../scripts/migrate.ts) crea dos bases y roles distintos, `frontis_app` y `frontis_test`, además de la base de la sonda `frontis_h0`. Cada rol de ejecución sólo conecta a su base, sin DDL. El migrador aplica el [SQL numerado](../../apps/api/migrations) con bloqueo, transacción por base y digest normalizado de cada archivo en esquema privado. Agregar nuevas migraciones al final. Rechaza archivos aplicados que hayan desaparecido o cambiado. Las claves efímeras de ejecución en `.env.frontis_app.json` y `.env.frontis_test.json` son privadas, locales e ignoradas por Git. Eliminar estos datos únicamente con el control de destino de `db:down`. El entorno comparte un host de desarrollo, sin aislamiento del operador del equipo.
+
+El comando de integración exige tanto la sonda aislada como suites `apps/api/test/**/*.integration.ts` de negocio sobre PostgreSQL. Para un caso focal usar, por ejemplo, `node --test apps/api/test/series.integration.ts`. Unidad descubre `*.test.ts` en scripts y `*.test.ts` o `*.test.tsx` bajo src o test de las apps. Cada archivo descubierto debe ejecutar casos reales sin omisiones. El recorrido HTTP y las carreras financieras usan la base de pruebas. Los dobles del proveedor validan únicamente el contrato local.
+
+TypeScript verifica el código propio de API, scripts y web en modo estricto. La configuración de API aplica la excepción autorizada `skipLibCheck` para declaraciones de dependencias incompatibles de Drizzle y Better Auth. No añadir declaraciones propias sin comprobarlas también sin esa excepción. La web mantiene la verificación completa. Conservar el diagnóstico separado `npm run typecheck:dependencies`, que falla mientras persistan incompatibilidades externas. Revisar cualquier diagnóstico fuera de node_modules y retirar la excepción cuando se corrijan las dependencias.
 
 `npm run db:up` usa Docker local, un contenedor Linux `frontis-h0-pg` con PostgreSQL 16.15 Alpine por digest, tmpfs y 127.0.0.1:55483. Solo una instancia por host. [El script](../../scripts/db.ts) genera acceso efímero exclusivo de esta prueba en `.env.frontis-h0.json`, ignorado por Git. No compartir, imprimir ni reutilizar el archivo. No se acepta una URL de base de datos. El cliente exige identidad de clúster, usuario y base propios antes de operar. El usuario de prueba crea extensiones dentro de este contenedor. No trasladar esos privilegios a la aplicación.
 
@@ -79,7 +88,7 @@ No hacer obligatorio un piloto de evaluación por cada PR normal. Evaluar cambio
 
 ## Próximos controles
 
-El [plan inicial](../roadmap/initial-delivery.md) exige revisión independiente en G0 y autorización expresa antes del Bloque A. En A1 comprobar los límites en módulos reales y las garantías de ocupación y aislamiento con PostgreSQL.
+El [plan inicial](../roadmap/initial-delivery.md) exige revisión independiente del candidato G1. Verificar la identidad del árbol, el diff, los permisos, la exclusión sobre módulos reales, la conciliación y los pendientes del proveedor antes de autorizar un piloto.
 
 Con publicación: mantener la validación focal en desarrollo y gates de integración/release acordados. Separar evidencia local, revisión del candidato, artefacto inmutable, QA y autorización de despliegue. Aún no existe CI/CD de aplicación configurado por esta entrega.
 

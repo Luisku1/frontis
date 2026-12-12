@@ -1,6 +1,6 @@
 # Cuentas, cargos y pagos
 
-Estado: comportamiento confirmado con propuestas de integración pendientes de validación. Complementa [reservas](reservations.md).
+Contrato de cuentas y pagos. La verificación externa de Mercado Pago sigue pendiente. Complementa [reservas](reservations.md).
 
 ## Reglas confirmadas
 
@@ -15,7 +15,7 @@ Separar obligación (cargo), cobro registrado o verificado (pago), saldo y devol
 
 Guardar MXN en centavos enteros o decimal exacto, con límites y validación de moneda. Para minutos, usar razón exacta y redondear al final del cargo, no por cada minuto; redondear duración y dinero son reglas independientes. El total debe reconstruirse a partir de condiciones acordadas y cargos. La tarifa puede tener centavos aunque el negocio prefiera cobrar pesos enteros.
 
-**Propuesta de calculadora:** elegir total o saldo pendiente y número positivo de jugadores. Repartir en centavos de forma determinista: cociente entero y resto distribuido de un centavo. Ejemplo: $350 entre 3 = $116.67 + $116.67 + $116.66. Mostrar que es una estimación para el grupo y no modificar persistencia financiera. No agregar perfiles de jugador, cuentas divididas, cobro por participante ni redondeos que pierdan centavos.
+La calculadora usa el total o el saldo pendiente y un número entero positivo de jugadores. Reparte el cociente entero en centavos y distribuye el resto de uno en uno. Dividir $350 entre tres da $116.67 + $116.67 + $116.66. La estimación se calcula en pantalla sin guardar cargos ni perfiles individuales.
 
 ## Cobro manual
 

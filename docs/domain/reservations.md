@@ -1,6 +1,6 @@
 # Reservas, ocupación y operación de cancha
 
-Estado: reglas de producto confirmadas y propuestas técnicas diferenciadas. No es un esquema implementado. La garantía física de exclusión está aceptada en [ADR 0001](../adr/0001-booking-exclusion.md).
+Contrato de reservas y alcance del piloto sintético. La implementación de la exclusión se describe en [ADR 0001](../adr/0001-booking-exclusion.md).
 
 ## Vocabulario y autoridad
 
@@ -10,7 +10,7 @@ Una solicitud expresa intención; una ocupación adjudica capacidad; una visita 
 
 - Una solicitud pública sin anticipo confirmado **no bloquea capacidad** y necesita aprobación del encargado. Se admiten varias solicitudes incompatibles.
 - El interesado puede enlistarse para un horario. El encargado consulta los interesados, contacta y decide a quién confirmar si se libera capacidad; entrar a una lista no garantiza reserva. El orden de llegada será visible; la elección sigue siendo humana.
-- El gestor puede apartar directamente a nombre de otra persona desde agenda o acción rápida (WhatsApp, teléfono, presencial). No obligar a recorrer un checkout ni exigir una solicitud de anticipo en esa captura; puede registrar un pago ya recibido o una reserva a cobrar. La excepción a una política obligatoria debe tener autoridad explícita; su detalle se acuerda antes de implementar.
+- El gestor puede apartar directamente a nombre de otra persona desde la agenda por WhatsApp, teléfono o atención presencial. Puede registrar un pago ya recibido o una reserva a cobrar. Sólo el propietario puede dispensar un anticipo obligatorio con motivo.
 - En solicitudes públicas, el gestor puede exigir adelanto para ese caso aunque la política normal no lo exija.
 - Una reserva recurrente semanal permanece activa hasta cancelación, con pago por visita. Si una fecha ya tiene una reserva incompatible, conservarla y permitir que el dueño omita explícitamente esa ocurrencia; nunca desplazar la reserva existente.
 - Se puede extender la reserva si hay capacidad. El tiempo extra se cobra desde el final del intervalo originalmente acordado, no desde la hora real de inicio de juego. La tolerancia y redondeo son configurables.
@@ -43,7 +43,7 @@ Conservar tarifa, moneda y política acordadas en la reserva. Cambiar configurac
 
 Regla confirmada: el pago del anticipo verificado por Mercado Pago confirma automáticamente si la retención sigue válida, cubre las condiciones acordadas y no existe impedimento operativo ni conflicto. Sin anticipo verificado, la solicitud requiere decisión humana. No retener por estar en lista de espera.
 
-Propuesta de implementación: adquirir retención al iniciar checkout para un horario disponible o aceptar una oferta válida del gestor, con expiración persistida y coordinación con vigencia del checkout. Si el pago llega tarde o existe un impedimento operativo, registrar el cobro y su resolución/devolución; nunca desplazar otra reserva ni marcarla confirmada solo por recibir dinero. Si la disponibilidad física del intervalo inmediato es incierta, ofrecer solicitud pendiente en vez de iniciar un checkout que prometa confirmación automática. Plazos, métodos admitidos y resolución del caso de pago durante el impedimento requieren el codiseño de F2. Ver [cuentas y pagos](accounts-payments.md).
+En la simulación local una solicitud con anticipo solicitado permite iniciar checkout. Adquirir la retención y persistir su caducidad antes de crear la preferencia. Si falta entrega física, impedir iniciar el checkout afectado. Si el impedimento surge después o el pago llega tarde, registrar el dinero para resolución individual sin adjudicar capacidad. Ver [cuentas y pagos](accounts-payments.md).
 
 ## Operación interna
 
@@ -55,25 +55,27 @@ Distinguir intervalo original, intervalo autorizado tras extensiones, inicio/fin
 
 **Cierre operativo confirmado:** el gestor registra que la visita terminó y la cancha fue entregada. La visita abierta cuyo intervalo autorizado venció no acredita entrega. Una nueva reserva afectada queda sujeta a confirmación del encargado tras comprobar la cancha; no adquirir capacidad ficticia ni iniciar checkout de confirmación automática en esa condición.
 
-**Interpretación técnica propuesta para validar en H0/F1:** aplicar la restricción de entrega a una visita abierta vencida y a los intervalos operativamente afectados (no congelar todas las fechas futuras). Una reserva que ya se confirmó antes del sobretiempo conserva su derecho; si su entrega se ve afectada, señalar incidencia y condicionar el inicio de su visita a liberación verificada, no cancelarla ni degradarla automáticamente. La aprobación del gestor debe constatar entrega/cierre de la visita anterior, no eludirla. Comprobar cierre, extensión y adjudicación bajo una frontera coordinada por cancha. No convertir captura tardía en extensión retroactiva que invade una reserva ajena: registrar el hecho y resolver incidencia/cargo por separado. No deducir que el cliente aceptó un cargo discutido. El reloj continuo futuro necesita límite efectivo de cierre/capacidad.
+El responsable constata la entrega al cerrar la visita anterior. Coordinar cierre, extensión y adjudicación bajo el bloqueo de cancha. Registrar el fin real, incluso si se produce tarde. Cualquier cargo por tiempo sin autorizar requiere resolución separada.
 
-El extra empieza en el fin originalmente reservado; acumular tiempo extra ya autorizado sin volver a cobrar minutos anteriores. La política define unidad de cobro, tolerancia y redondeo; una extensión facturada por bloque no implica ocupar automáticamente todo ese bloque si no se concedió. Liberar cancha no elimina deuda.
+El extra empieza en el fin originalmente reservado. Acumular tiempo extra autorizado, descontar la tolerancia una sola vez y calcular al minuto o redondeando hacia arriba al bloque de 30 o 60 minutos. Se ocupa sólo el intervalo concedido. El piloto exige extensión explícita antes de que venza el turno y conserva las condiciones originales. Liberar cancha no elimina deuda.
 
 ## Recurrencia indefinida
 
-La serie conserva día semanal, hora local de sede y duración, sin fecha final obligatoria. Cada visita tiene una ocurrencia y su propia cuenta; cancelar una ocurrencia no cancela toda la serie. **Propuesta de implementación:** materializar ocurrencias hasta un horizonte móvil y proteger toda disponibilidad publicada dentro de él. No aceptar reservas por fuera del horizonte sin extender primero las ocurrencias pertinentes. La expansión/alta de series debe coordinarse para que ninguna ventana pública ignore una serie vigente. Si ya existe una reserva incompatible, conservarla e informar al dueño; permitir omitir explícitamente la ocurrencia en conflicto. La excepción debe persistir para no reaparecer al regenerar el horizonte. Renovar horizonte antes de ofrecer fechas adicionales, con reintentos idempotentes y señal de error. No generar infinitas filas.
+La serie conserva día semanal, hora local de sede y duración, sin fecha final obligatoria. Cada visita tiene su propia cuenta. Renovar el horizonte antes de ofrecer fechas adicionales. Las excepciones son persistentes y los reintentos de generación no duplican visitas. Si hay conflicto, conservar la reserva anterior e informar de las fechas afectadas para decidir su omisión.
 
 ## Cierre de emergencia
 
-El gestor autorizado puede cerrar cancha/sede por siniestro. Registrar el bloqueo de capacidad y resolver reservas afectadas sin sobreventa; una cancelación excepcional no implica que el dinero ya se devolvió. Notificar/contactar al cliente; registrar motivo y devolución efectiva por separado. El alcance de cierre colectivo y su autorización exacta se valida antes de implementar.
+Ante un siniestro, el gestor puede gestionar cancelaciones dentro de política y contactar al cliente. El propietario controla los bloqueos y las excepciones. Registrar por separado el motivo, las reservas afectadas y las devoluciones efectivas. El cierre colectivo de una sede queda pendiente.
 
-## Decisiones pendientes que afectan diseño
+## Alcance del piloto sintético
 
-- Plazo de checkout/retención y expiración de solicitudes, tratamiento de métodos de pago lentos y pagos en situación de impedimento físico. La confirmación automática con retención válida ya se acordó.
-- Ventana exacta de intervalos afectados por visita abierta y procedimiento de incidencia/confirmación de entrega. Cierre explícito ya acordado; no congelar indiscriminadamente fechas futuras ni cancelar reservas confirmadas.
-- Horizonte de publicación (propuesta inicial: 60 días), generación segura, cancelación individual/serie y feriados. La omisión explícita de ocurrencia incompatible ya se acordó.
-- Permisos concretos para excepciones de anticipo y devolución; no-show, notificaciones y contacto.
-- Límites de duración, redondeo, tolerancia y modo continuo: valores de negocio, no globales.
+- El propietario administra las políticas y autoriza excepciones con motivo. Un gestor opera en su sede, puede cancelar un turno futuro sin pagos y registra cobros dentro de política. El propietario puede inhabilitar un intervalo libre, indicando motivo, y reabrirlo. Un bloqueo impide reservas, solicitudes y espera. Si hay reservas, resolverlas individualmente antes de bloquear.
+- Se prueba un anticipo fijo en MXN por cancha, limitado a la renta. Contacto manual. Solicitudes y espera caducan al inicio del turno. Las condiciones se guardan al solicitar y se comprueba la compatibilidad horaria vigente antes de confirmar. Retención simulada de hasta 15 minutos, sujeta a [validación de proveedor](accounts-payments.md).
+- Una visita vencida sin entrega afecta el turno en curso o inmediato de esa cancha. El piloto interpreta inmediato como el siguiente incremento configurado de la cancha. Conservar las confirmadas, indicar incidencia e impedir el inicio hasta constatar la entrega. Las fechas posteriores siguen abiertas.
+- La [serie semanal](../../apps/api/src/application/series.ts) conserva su política de origen y genera cuentas por visita en los 60 días locales que empiezan hoy. Renovar al consultar o adjudicar, con unicidad por serie y fecha civil y conversión por zona IANA. No generar retrospectivamente turnos no publicados que ya empezaron. Horas locales inexistentes o ambiguas se rechazan. No se admiten dos compromisos semanales permanentes incompatibles.
+- Se omiten fechas por conflicto o feriado sólo con selección explícita. Una cancelación individual mantiene la excepción. Cancelar la serie detiene nuevas visitas y cancela únicamente las confirmadas futuras sin movimientos. Las que tienen pagos requieren resolución individual. Conservar el pasado.
+
+Los valores de prueba quedan separados de la política comercial. Faltan acordar no-show, condiciones definitivas de cancelación, modalidades adicionales de anticipo y excepciones de calendario fuera del horizonte.
 
 ## Criterios de aceptación
 

@@ -6,15 +6,19 @@ Dirección y límites, no instalación de paquetes. Las reglas comerciales viven
 
 | Componente | Decisión / candidato |
 | --- | --- |
-| Web | React + TypeScript; Vite candidato preferido para primera vertical, Next.js si los requisitos públicos de SEO/renderizado lo justifican |
-| API | Node.js + TypeScript; Fastify candidato preferido; NestJS si módulos/DI aportan beneficio comprobado |
-| Persistencia | PostgreSQL aceptado; Drizzle preferido, probar migraciones con SQL específico |
-| Autenticación | Better Auth candidato; comparar integración y manejo de sesiones con proveedor gestionado. Una sola autoridad de membresías y permisos |
+| Web | React, Vite, TypeScript y TanStack Query para datos remotos compartidos. El borrador permanece en el formulario |
+| API | Node.js, TypeScript estricto y Fastify |
+| Persistencia | PostgreSQL con pg y Drizzle para lecturas y escrituras tipadas de capacidad. SQL explícito para migraciones, transacciones, vistas y restricciones nativas |
+| Autenticación | Better Auth gestiona credenciales y sesiones. Frontis administra membresías, permisos e invitaciones |
 | Repositorio | Monolito modular; web/API pueden convivir en un repo, sin Turborepo obligatorio |
-| Pagos | Mercado Pago confirmado; Checkout Pro alojado como modalidad preferida, familia de API y vinculación de vendedores por validar |
+| Pagos | Mercado Pago Checkout Pro mediante Preferences, con [alcance local y validación pendiente](../domain/accounts-payments.md) |
 | Diferidos | Redis, BullMQ, realtime, Odoo, Expo, microservicios, runtime de asistentes propios y paquetes compartidos prematuros |
 
-En H0 se evalúan de forma reversible dos workspaces npm, React con Vite y Fastify con `pg`. El script de desarrollo inicia ambos servidores en loopback. Vite redirige las dos sondas a Fastify. La composición conecta el transporte con la comprobación local de PostgreSQL. El SQL de integración vive en pruebas. El scaffold no elige una autoridad de membresía, ORM ni plataforma de despliegue. Revisar en G0 antes del primer recorrido.
+Dos workspaces npm y un lockfile fijan la instalación. Desarrollo inicia Vite y Fastify en loopback. El proxy expone las sondas y `/api/` bajo el mismo origen. Las escrituras del navegador requieren JSON y Origin válido. El webhook tiene su propia autenticación. El proceso de aplicación usa el rol limitado de su base. La [guía de validación](../engineering/validation.md) detalla la separación entre sonda, migrador, aplicación y pruebas.
+
+El alta inicial es controlada mediante fixtures. No hay registro abierto ni dos modelos de organización. Un propietario puede crear una organización, administrar sedes y canchas e invitar gestores para una sede por negocio. Las invitaciones duran 24 horas, se guarda su hash y al renovarlas se invalida el enlace anterior. El correo existente exige su contraseña. Cada operación protegida verifica membresía y alcance, con cookies HttpOnly, sin caché de sesión. Revocar elimina la membresía e invalida las sesiones del gestor. La recuperación de credenciales y entrega externa de invitaciones quedan fuera del entorno local.
+
+Los comandos operativos usan una clave UUID, firma de los datos y resultado guardado en la misma transacción. Ante incertidumbre el formulario conserva la clave y el cuerpo para repetir exactamente la operación. Al recargar sólo queda un aviso en la pestaña. Consultar el estado antes de una nueva captura. El folio público es un secreto de acceso de alta entropía en el fragmento del enlace. Se consulta por POST, sin contacto personal en la respuesta ni en los logs. Los límites por IP son locales al proceso.
 
 ## Dependencias
 
