@@ -86,15 +86,21 @@ export async function configure(db: Tx, actor: Actor, input: Input) {
   return { id: court.id };
 }
 
-export async function allocate(db: Tx, actor: Actor, court: Court, input: Input, now: Date, kind = 'confirmed') {
+export async function releaseExpired(db: Tx, court: Court, now: Date) {
+  await db.query("UPDATE bookings SET status='expired',version=version+1 WHERE court_id=$1 AND status='hold' AND expires<=$2",
+    [court.id,now]);
+}
+
+export async function allocate(db: Tx, actor: Actor, court: Court, input: Input, now: Date, kind = 'confirmed',expires?:Date) {
   const slot = await interval(db, court, input, now);
+  await releaseExpired(db,court,now);
   const block = kind === 'block';
   if (!block) await verifyDelivery(db,court,slot.starts,now);
   const details = block ? {name:'Fuera de servicio',notes:text(input.reason,200),contact:'',channel:'desk'} : person(input);
   const price = block ? 0 : rent(court.rate,slot.minutes);
   const [booking] = await drizzle(db).insert(bookings).values({
     ...details, orgId: actor.org, courtId: court.id, starts: slot.starts, ends: slot.ends,
-    originalEnd: slot.ends, status: kind, price, policy: court,
+    originalEnd: slot.ends, status: kind, price, policy: court, expires,
   }).returning();
   ensure(booking, 'No se guardó la ocupación.',500);
   if (kind==='confirmed') await account(db,booking);
@@ -129,6 +135,7 @@ export async function amend(db: Tx, actor: Actor, input: Input, now: Date) {
   if (cancel) {
     await db.query("UPDATE bookings SET status='cancelled',version=version+1 WHERE id=$1",[b.id]);
   } else {
+    await releaseExpired(db,court,now);
     const slot = await interval(db,court,input,now);
     await verifyDelivery(db,court,slot.starts,now);
     await db.query('UPDATE visit_accounts SET responsible=$2,rent=$3 WHERE booking_id=$1',

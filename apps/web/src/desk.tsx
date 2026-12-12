@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Settings, Team } from './settings.tsx';
 import { Calendar } from './calendar.tsx';
 import { Requests } from './requests.tsx';
-import { Refunds } from './account.tsx';
+import { Refunds, Reviews } from './account.tsx';
 import { type User, type Workspace, type Agenda, type Membership, cache, api, dateIn } from './client.ts';
 import { Brand, ErrorBox, Icon } from './ui.tsx';
 
@@ -55,7 +55,7 @@ function Office({ user, membership }: {user: User; membership: Membership}) {
     queryFn: () => api<Agenda>(`agenda?${new URLSearchParams({ orgId, date: day })}`),
   });
   const venue = data?.venues.find(v => v.id === venueId) ?? data?.venues[0];
-  const pages = ['Agenda', 'Solicitudes', ...(role === 'owner' ? ['Devoluciones', 'Configuración', 'Equipo'] : [])];
+  const pages = ['Agenda', 'Solicitudes', ...(role === 'owner' ? ['Devoluciones', 'Conciliación', 'Configuración', 'Equipo'] : [])];
   async function refresh(message: string) {
     setNotice(message);
     await cache.invalidateQueries();
@@ -101,6 +101,7 @@ function Office({ user, membership }: {user: User; membership: Membership}) {
       {view === 'Agenda' && <Calendar space={space} changeDay={setDay}/>}
       {view === 'Solicitudes' && <Requests space={space}/>}
       {view === 'Devoluciones' && <Refunds space={space}/>}
+      {view === 'Conciliación' && <Reviews space={space}/>}
       {view === 'Configuración' && <Settings space={space}/>}
       {view === 'Equipo' && <Team space={space}/>}
     </div>}

@@ -1,7 +1,7 @@
 import { createHash, createHmac } from 'node:crypto';
 import type { Pool } from 'pg';
 import { day, ensure, type Input, integer, person, rent, text, uuid } from '../domain/rules.ts';
-import { allocate, type Court, interval, lockCourt, lockedBooking, pilot, verifyDelivery } from './capacity.ts';
+import { allocate, type Court, interval, lockCourt, lockedBooking, pilot, releaseExpired, verifyDelivery } from './capacity.ts';
 import { type Actor, audit, current, once, owner, transaction, type Tx } from './common.ts';
 import { upfront } from './accounts.ts';
 
@@ -28,7 +28,8 @@ export function published(pool: Pool, slug: string, date: string, now = new Date
       to_char(b.ends AT TIME ZONE v.zone,'HH24:MI') AS end FROM bookings b
       JOIN courts c ON c.id=b.court_id JOIN venues v ON c.venue_id=v.id
       WHERE b.org_id=$1 AND b.court_id=ANY($2::uuid[]) AND (b.starts AT TIME ZONE v.zone)::date=$3
-        AND b.status NOT IN ('cancelled','expired') ORDER BY b.starts`,[org.id,courts.map(c=>c.id),date])).rows;
+        AND b.status NOT IN ('cancelled','expired') AND (b.status<>'hold' OR b.expires>$4)
+        ORDER BY b.starts`,[org.id,courts.map(c=>c.id),date,now])).rows;
     return { name:org.name,venues,courts,busy,horizon:pilot.horizon };
   });
 }
@@ -44,6 +45,7 @@ export function requestSlot(pool: Pool, secret: string, slug: string, key: strin
       const slot = await interval(db,court,input,now);
       ensure(slot.starts > now,'Ese horario ya empezó.',409);
       const {name,contact} = person(input,true);
+      await releaseExpired(db,court,now);
       const occupied = (await db.query(`SELECT status FROM bookings WHERE court_id=$1
         AND status NOT IN ('cancelled','expired') AND tstzrange(starts,ends,'[)') && tstzrange($2,$3,'[)')`,
         [court.id,slot.starts,slot.ends])).rows;
@@ -91,6 +93,9 @@ export async function decide(db: Tx,actor: Actor,input: Input,now: Date) {
   const {rows:[r]} = await db.query(`SELECT ${requestFields},r.policy,r.starts FROM requests r
     JOIN courts c ON r.court_id=c.id JOIN venues v ON v.id=c.venue_id WHERE r.id=$1 FOR UPDATE OF r`,[id]);
   current(input.version,r.version);
+  await releaseExpired(db,court,now);
+  ensure(!(await db.query(`SELECT 1 FROM attempts a JOIN bookings b ON b.id=a.booking_id
+    WHERE a.request_id=$1 AND b.status='hold'`,[id])).rowCount,'Hay un checkout vigente.',409);
   ensure(['pending','waiting','deposit'].includes(r.status) && r.starts>now,'Solicitud resuelta o vencida.',409);
   let deposit = r.deposit;
   let bookingId = null;

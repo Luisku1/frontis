@@ -55,9 +55,10 @@ export type Movement = {
 };
 export type Account = { total: number; paid: number; balance: number; extra: number; payments: Movement[]; refundDue: number };
 export type Refund = { id: string; courtId: string; name: string; amount: number; version: number };
+export type Review = { reference: string; cents: number; reason: string; paymentId: string };
 export type Agenda = {
   venues: Venue[]; courts: Court[]; bookings: Booking[]; requests: Inquiry[];
-  refunds: Refund[]; today: string; horizon: number;
+  refunds: Refund[]; reviews: Review[]; today: string; horizon: number;
 };
 export type Workspace = {
   user: User; membership: Membership; data: Agenda; venue?: Venue; day: string;

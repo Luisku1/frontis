@@ -119,6 +119,22 @@ export function Bill({ booking, account, space, close }: {
   </Dialog>;
 }
 
+export function Reviews({space}: {space: Workspace}) {
+  return <>
+    <div className="heading"><h1>Pagos por revisar</h1>
+      <p className="muted">{space.membership.name} · Mercado Pago</p>
+    </div>
+    <p className="notice">El pago en línea está desactivado. Resuelve cada caso con el proveedor antes de registrar una devolución.</p>
+    {!space.data.reviews.length && <p className="empty">Sin pagos por revisar.</p>}
+    {space.data.reviews.map(item => <div key={item.paymentId} className="panel">
+      <div className="spread"><h2>{pesos(item.cents)} MXN</h2><span className="badge hold">Pendiente de resolución</span></div>
+      <p>{item.reason}</p>
+      <small>Referencia · {item.reference}</small>
+      <small>Pago · {item.paymentId}</small>
+    </div>)}
+  </>;
+}
+
 export function Refunds({space}: {space: Workspace}) {
   const [selected, setSelected] = useState<Refund | null>(null);
   const courts = space.data.courts.filter(c => c.venueId === space.venue?.id);

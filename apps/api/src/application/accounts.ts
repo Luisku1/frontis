@@ -49,7 +49,8 @@ export async function settle(db: Tx,actor: Actor,b: Booking,input: Input) {
         [actor.org,b.id,actor.user,-original.amount,reason,input.paymentId]);
     } else {
       ensure(b.status==='cancelled' && a.paid>0,'Sin devolución pendiente.',409);
-      ensure(!a.payments.some((p:{kind:string})=>p.kind==='online'),'Requiere conciliación con el proveedor.',409);
+      ensure(!a.payments.some((p:{kind:string})=>p.kind==='online') ||
+        a.payments.some((p:{method:string})=>p.method==='mp_refund'),'Requiere conciliación con el proveedor.',409);
       await db.query(`INSERT INTO payments(org_id,booking_id,actor,kind,amount,method,reference,reason)
         VALUES ($1,$2,$3,'refund',$4,'manual',$5,$6)`,
         [actor.org,b.id,actor.user,-a.paid,text(input.reference,120),reason]);

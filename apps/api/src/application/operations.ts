@@ -1,19 +1,21 @@
 import type { Pool } from 'pg';
 import { ensure, type Input, text, uuid, day } from '../domain/rules.ts';
 import { member, once, transaction } from './common.ts';
-import { amend, configure, direct, pilot, lockedBooking, verifyDelivery } from './capacity.ts';
+import { amend, configure, direct, pilot, lockedBooking, releaseExpired, verifyDelivery } from './capacity.ts';
+import { reviews } from './checkout.ts';
 import { extend, pendingRefunds, settle } from './accounts.ts';
 import { decide, inbox, visit } from './requests.ts';
 
 export function command(pool: Pool, user: string, key: string, input: Input, clock = () => new Date()) {
   return transaction(pool, async (db) => {
     const actor = await member(db,user,uuid(input.orgId));
-    return once(db,user,actor.org,key,input,async () => {
+    return once(db,user,actor.org,key,{...input,scope:actor.venue,owner:actor.owner},async () => {
       const action = text(input.action);
       if (['payment','extend','refund','reverse'].includes(action)) {
         const {booking,court} = await lockedBooking(db,actor,input);
         if (action !== 'extend') return settle(db,actor,booking,input);
         const now = clock();
+        await releaseExpired(db,court,now);
         await verifyDelivery(db,court,booking.starts,now);
         return extend(db,actor,court,booking,input,now);
       }
@@ -47,8 +49,9 @@ export function agenda(pool: Pool,user: string,input: Input,now = new Date()) {
       FROM bookings b JOIN courts c ON b.court_id=c.id JOIN venues v ON v.id=c.venue_id
       LEFT JOIN balances a ON a.booking_id=b.id
       WHERE b.org_id=$1 AND ($2::uuid IS NULL OR c.venue_id=$2) AND (b.starts AT TIME ZONE v.zone)::date=$3
-      AND b.status NOT IN ('expired','cancelled') ORDER BY b.starts`,[...scope,date,now])).rows;
-    return { venues, courts, bookings, refunds:await pendingRefunds(db,actor),requests:await inbox(db,actor,now), horizon:pilot.horizon,
+      AND b.status NOT IN ('expired','cancelled') AND (b.status<>'hold' OR b.expires>$4)
+      ORDER BY b.starts`,[...scope,date,now])).rows;
+    return { venues, courts, bookings, reviews:await reviews(db,actor), refunds:await pendingRefunds(db,actor),requests:await inbox(db,actor,now), horizon:pilot.horizon,
       today: new Intl.DateTimeFormat('sv-SE',{timeZone:venues[0]?.zone ?? 'UTC'}).format(now) };
   });
 }

@@ -23,6 +23,7 @@ export const bookings = pgTable('bookings', {
   ends: timestamp({ withTimezone: true }).notNull(),
   originalEnd: timestamp('original_end', { withTimezone: true }).notNull(),
   status: text().notNull(),
+  expires: timestamp({ withTimezone: true }),
   name: text().notNull(),
   contact: text().notNull(),
   channel: text().notNull(),

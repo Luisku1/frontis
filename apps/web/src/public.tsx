@@ -91,6 +91,7 @@ export function Public({ slug }: {slug: string}) {
         <p>{dayLabel(date)} · {venue?.name}</p>
         <p>Renta estimada {pesos(quote(choice.court.rate, choice.duration))} MXN · Anticipo {pesos(
           Math.min(choice.court.deposit, quote(choice.court.rate, choice.duration)))}</p>
+        {!choice.wait && choice.court.deposit > 0 && <p>El pago en línea no está disponible. Acuerda el anticipo con recepción.</p>}
         <p>{choice.wait ? 'El horario está ocupado. Te podrán contactar si se libera, sin garantía de reserva.' :
           'Tu solicitud quedará pendiente de confirmación por el negocio. Enviarla no aparta la cancha.'}</p>
         <Form submit={choice.wait ? 'Unirme a la espera' : 'Enviar solicitud'} save={async (get, key) => {
@@ -128,7 +129,8 @@ export function Tracking({ token }: {token: string}) {
         <h2>{trackLabels[data.status]}</h2>
         <p>{data.court} · {data.start} · {data.minutes} min</p>
         <p>{dayLabel(data.date)}</p>
-        {data.status === 'deposit' && <p>Anticipo solicitado de {pesos(data.deposit)} MXN.</p>}
+        {data.status === 'deposit' && <p>Anticipo solicitado de {pesos(data.deposit)} MXN. El pago en línea no está disponible.
+          Acuerda el anticipo con recepción.</p>}
         {['pending','waiting','deposit'].includes(data.status) && <p>El horario aún no está confirmado.</p>}
         <p>Conserva este enlace privado para consultar cambios. No lo compartas.</p>
         <Field label="Enlace de seguimiento" name="tracking" readOnly value={location.href} onFocus={e => e.target.select()}/>
