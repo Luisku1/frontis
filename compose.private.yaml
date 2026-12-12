@@ -1,0 +1,4 @@
+services:
+  frontis:
+    ports:
+      - "127.0.0.1:15107:4107"

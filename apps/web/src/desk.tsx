@@ -6,7 +6,14 @@ import { Requests } from './requests.tsx';
 import { Refunds, Reviews } from './account.tsx';
 import { SeriesList } from './series.tsx';
 import { type User, type Workspace, type Agenda, type Membership, cache, api, dateIn, Disconnected } from './client.ts';
-import { Brand, ErrorBox, Icon } from './ui.tsx';
+import { Brand, CourtLines, ErrorBox, Icon, ThemePicker } from './ui.tsx';
+
+const navigation = [
+  ['Agenda', 'calendar'], ['Solicitudes', 'inbox'], ['Horarios fijos', 'repeat'],
+] as const;
+const management = [
+  ['Devoluciones', 'refund'], ['Conciliación', 'review'], ['Configuración', 'settings'], ['Equipo', 'team'],
+] as const;
 
 export function Desk({ user }: {user: User}) {
   const [org, setOrg] = useState('');
@@ -23,14 +30,16 @@ export function Desk({ user }: {user: User}) {
   }
   return <>
     <header className="topbar"><div className="shell spread">
-      <div className="row"><Brand />
+      <div className="row business"><Brand />
         {membership && <select aria-label="Negocio" value={membership.orgId} onChange={e => setOrg(e.target.value)}>
           {user.memberships.map(org => <option key={org.orgId} value={org.orgId}>{org.name}</option>)}
         </select>}
       </div>
-      <div className="row">
+      <CourtLines/>
+      <div className="row top-actions">
         {membership && <a className="public-link" aria-label="Página pública" title="Página pública" target="_blank" rel="noreferrer"
           href={`/b/${encodeURIComponent(membership.slug)}`}><span>Página pública</span><Icon name="external" /></a>}
+        <ThemePicker/>
         <div className="person">{user.name}<small>{membership?.role === 'owner' ? 'Propietario' : 'Gestor'}</small></div>
         <button type="button" className="icon" aria-label="Cerrar sesión" title="Cerrar sesión" onClick={leave}>
           <Icon name="logout"/>
@@ -48,6 +57,7 @@ export function Desk({ user }: {user: User}) {
 function Office({ user, membership }: {user: User; membership: Membership}) {
   const { orgId, role } = membership;
   const [view, setView] = useState('Agenda');
+  const [expanded, setExpanded] = useState(false);
   const [day, setDay] = useState(() => dateIn('America/Mexico_City'));
   const [venueId, setVenue] = useState('');
   const [courtId, setCourt] = useState('');
@@ -57,7 +67,15 @@ function Office({ user, membership }: {user: User; membership: Membership}) {
     queryFn: () => api<Agenda>(`agenda?${new URLSearchParams({ orgId, date: day })}`),
   });
   const venue = data?.venues.find(v => v.id === venueId) ?? data?.venues[0];
-  const pages = ['Agenda', 'Solicitudes', 'Series', ...(role === 'owner' ? ['Devoluciones', 'Conciliación', 'Configuración', 'Equipo'] : [])];
+  function navigate(tab: string) {
+    setView(tab);
+    setNotice('');
+    setExpanded(false);
+  }
+  function tabButton([tab, icon]: typeof navigation[number] | typeof management[number]) {
+    return <button key={tab} type="button" aria-current={view === tab ? 'page' : undefined}
+      onClick={() => navigate(tab)}><Icon name={icon}/>{tab}</button>;
+  }
   async function refresh(message: string) {
     setNotice(message);
     await cache.invalidateQueries();
@@ -73,8 +91,12 @@ function Office({ user, membership }: {user: User; membership: Membership}) {
   return <>
     <div className="spread navigation">
       <nav aria-label="Recepción">
-        {pages.map(tab => <button key={tab} type="button" aria-current={view === tab ? 'page' : undefined}
-          onClick={() => { setView(tab); setNotice(''); }}>{tab}</button>)}
+        {navigation.map(tabButton)}
+        {role === 'owner' && <>
+          <button type="button" className="more" aria-expanded={expanded}
+            onClick={() => setExpanded(!expanded)}>Más<Icon name="down"/></button>
+          <div className="management">{management.map(tabButton)}</div>
+        </>}
       </nav>
       <div className="row">
         {data && data.venues.length > 0 && <div className="row venue"><Icon name="location" />
@@ -103,7 +125,7 @@ function Office({ user, membership }: {user: User; membership: Membership}) {
     {space && (!error || error instanceof Disconnected) && <div key={venue?.id}>
       {view === 'Agenda' && <Calendar space={space} changeDay={setDay} filter={courtId} setFilter={setCourt}/>}
       {view === 'Solicitudes' && <Requests space={space}/>}
-      {view === 'Series' && <SeriesList space={space}/>}
+      {view === 'Horarios fijos' && <SeriesList space={space} goToAgenda={() => navigate('Agenda')}/>}
       {view === 'Devoluciones' && <Refunds space={space}/>}
       {view === 'Conciliación' && <Reviews space={space}/>}
       {view === 'Configuración' && <Settings space={space}/>}

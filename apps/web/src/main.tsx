@@ -5,7 +5,7 @@ import { type User, api, cache, Disconnected, uncertainOnReload } from './client
 import { Desk } from './desk.tsx';
 import { Public, Tracking } from './public.tsx';
 import { Status } from './status.tsx';
-import { Brand, ErrorBox, Field, Form } from './ui.tsx';
+import { Brand, ErrorBox, Field, Form, ThemePicker } from './ui.tsx';
 import './style.css';
 
 const path = location.pathname;
@@ -20,15 +20,19 @@ function Login({ invitation = '' }) {
   return <main className="entrance">
     <div className="court-art"><Brand />
       <svg aria-hidden="true" viewBox="0 0 460 500" width="460" height="500" fill="none">
-        <g stroke="#b4e0b5" strokeWidth="2.8" transform="rotate(-28,190,250)">
-          <path d="M32-80v720h390V-80ZM82-80v720M372-80v720M82 36h290M82 490h290M227 36v454" />
+        <g stroke="#b4e0b5" strokeWidth="2.2" transform="rotate(-28,190,250)">
+          <path fill="#10604e" stroke="none" d="M32 0h390v640H32z"/>
+          <path fill="#147158" stroke="none" d="M82 36h290v454H82z"/>
+          <path d="M32 0v640h390V0ZM82 0v640M372 0v640M82 36h290M82 490h290M227 36v454" />
           <path d="M24 263h406" strokeWidth="6" />
         </g>
-        <circle cx="316" cy="340" r="25" fill="#0a4036"/>
+        <path d="M40 104Q223 44 307 306" stroke="#e5fb6e" strokeDasharray="5 9" strokeWidth="2" opacity=".75"/>
+        <circle cx="316" cy="340" r="25" fill="#0a4036" opacity=".6"/>
         <circle cx="316" cy="323" r="25" fill="#e5fb6e"/>
         <path d="M298 306q31 7 40 27M291 320q16 6 23 27" stroke="#fff" strokeWidth="2"/>
       </svg>
     </div>
+    <ThemePicker/>
     <section className="entry-panel">
       <small className="eyebrow">Acceso de personal</small>
       <h1>{enrolling ? 'Activa tu invitación' : 'Iniciar sesión'}</h1>

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Brand, Icon, ThemePicker } from './ui.tsx';
 
 async function check(path: string, expected: string) {
   try {
@@ -24,7 +25,7 @@ export function Status() {
 
   return (
     <main className="status">
-      <header><strong>Frontis</strong><span>Local · H0</span></header>
+      <header><Brand/><span>Conectividad</span></header>
       <h1>Estado de los servicios</h1>
       <dl aria-live="polite" aria-atomic="true">
         {['API', 'PostgreSQL'].map((label, index) => (
@@ -34,12 +35,13 @@ export function Status() {
           </div>
         ))}
       </dl>
-      <button type="button" aria-disabled={busy} onClick={() => !busy && setBusy(true)}>
-        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-          <path d="M20 5v6h-6M4 19v-6h6M20 11a8 8 0 0 0-15-3M4 13a8 8 0 0 0 15 3" />
-        </svg>
-        {busy ? 'Comprobando…' : 'Volver a comprobar'}
-      </button>
+      <div className="spread">
+        <button type="button" className="primary" aria-disabled={busy} onClick={() => !busy && setBusy(true)}>
+          <Icon name="refresh"/>
+          {busy ? 'Comprobando…' : 'Volver a comprobar'}
+        </button>
+        <ThemePicker/>
+      </div>
     </main>
   );
 }

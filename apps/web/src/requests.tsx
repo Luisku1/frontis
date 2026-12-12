@@ -3,16 +3,13 @@ import { decimal } from './money.ts';
 import { Advance, advance } from './account.tsx';
 import { type Inquiry, type Workspace, cents, pesos } from './client.ts';
 import { Dialog, Field, Form } from './ui.tsx';
-
-const labels = { pending: 'Pendiente', waiting: 'Lista de espera', deposit: 'Anticipo solicitado' };
+import { type Decision, inquiryLabels, requestActions } from './agenda-actions.ts';
 
 export function Requests({space}: {space: Workspace}) {
   const [item, choose] = useState<Inquiry | null>(null);
-  const [action, setAction] = useState('');
-  const {data, venue, command, membership} = space;
+  const {data, venue} = space;
   const courts = data.courts.filter(c => c.venueId === venue?.id);
   const requests = data.requests.filter(r => courts.some(c => c.id === r.courtId));
-  const close = () => { choose(null); setAction(''); };
   return <>
     <div className="heading">
       <h1>Solicitudes</h1>
@@ -23,20 +20,31 @@ export function Requests({space}: {space: Workspace}) {
         <div className="spread">
           <div><strong>{r.name}</strong><small>Recibida {new Date(r.createdAt).toLocaleString('es-MX', {timeZone:venue?.zone})}</small></div>
           <div>{courts.find(c => c.id === r.courtId)?.name}<small>{r.date} · {r.start} · {r.minutes} min</small></div>
-          <span className="badge hold">{labels[r.status]}</span>
+          <span className="badge hold">{inquiryLabels[r.status]}</span>
           <button type="button" onClick={() => choose(r)}>Ver solicitud</button>
         </div>
       </li>)}</ol>}
-    {item && <Dialog title={item.name} close={close}>
-      <p>{courts.find(c => c.id === item.courtId)?.name} · {item.date} · {item.start} · {item.minutes} min</p>
+    {item && <RequestDialog space={space} item={item} close={() => choose(null)}/>}
+  </>;
+}
+
+export function RequestDialog({space, item, initialAction, close}: {
+  space: Workspace; item: Inquiry; initialAction?: Decision; close: () => void;
+}) {
+  const [action, setAction] = useState(initialAction);
+  const {data, command, membership} = space;
+  const options = requestActions(item, space.day, data.bookings);
+  return <Dialog title={item.name} close={close}>
+      <p>{data.courts.find(c => c.id === item.courtId)?.name} · {item.date} · {item.start} · {item.minutes} min</p>
       <p>Contacto · {/^[0-9+() -]+$/.test(item.contact) ? <a href={`tel:${item.contact.replace(/[^+0-9]/g,'')}`}>{item.contact}</a> : item.contact}</p>
-      <p>{labels[item.status]} · Anticipo {pesos(item.deposit)} MXN</p>
+      <p>{inquiryLabels[item.status]} · Anticipo {pesos(item.deposit)} MXN</p>
+      {!options.approve && <p className="muted">El horario está ocupado. Podrás aprobar la solicitud si se libera.</p>}
       <div className="row">
-        <button type="button" onClick={() => setAction('approve')}>Aprobar</button>
-        {item.status === 'pending' && <button type="button" onClick={() => setAction('requestDeposit')}>Pedir anticipo</button>}
-        <button type="button" className="danger-link" onClick={() => setAction('reject')}>Rechazar</button>
+        {options.approve && <button type="button" aria-pressed={action === 'approve'} onClick={() => setAction('approve')}>Aprobar</button>}
+        {options.requestDeposit && <button type="button" aria-pressed={action === 'requestDeposit'} onClick={() => setAction('requestDeposit')}>Pedir anticipo</button>}
+        <button type="button" className="danger-link" aria-pressed={action === 'reject'} onClick={() => setAction('reject')}>Rechazar</button>
       </div>
-      {action && <Form key={action} danger={action === 'reject'}
+      {action && (action === 'reject' || options[action]) && <Form key={action} danger={action === 'reject'}
         submit={action === 'approve' ? 'Confirmar aprobación' : action === 'reject' ? 'Confirmar rechazo' : 'Solicitar anticipo'}
         save={async (get, key) => {
           await command(key, action, {
@@ -56,6 +64,5 @@ export function Requests({space}: {space: Workspace}) {
         {action === 'approve' && <Advance owner={membership.role === 'owner'} required={item.deposit}/>}
         {action === 'reject' && <Field label="Motivo del rechazo" name="reason" maxLength={200}/>}
       </Form>}
-    </Dialog>}
-  </>;
+    </Dialog>;
 }

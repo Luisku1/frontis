@@ -2,6 +2,17 @@
 <html lang="es-MX">
   <head>
     <meta charset="utf-8" />
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      try {
+        const theme = localStorage.getItem('frontis:theme');
+        if (theme === 'light' || theme === 'dark') {
+          document.querySelector('meta[name="color-scheme"]').content = theme;
+        }
+      } catch {
+        // Si el navegador bloquea el almacenamiento, se usa el tema del sistema.
+      }
+    </script>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="referrer" content="no-referrer" />
     <title>Frontis · Recepción</title>

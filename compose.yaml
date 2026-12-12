@@ -1,0 +1,73 @@
+services:
+  frontis-keys:
+    image: ${COMPOSE_PROJECT_NAME}-frontis:current
+    build: .
+    pull_policy: build
+    command: ["node", "apps/api/dist/deploy.js", "keys"]
+    network_mode: none
+    volumes:
+      - admin-key:/keys/admin
+      - app-keys:/keys/app
+    restart: "no"
+  frontis-db:
+    image: postgres:16.15-alpine@sha256:aa6cb33cf4c19c765cefcf48d96176258800870a9a1e930ad126200f9d825139
+    command: ["postgres", "-c", "cluster_name=frontis_dokploy"]
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: frontis_admin
+      POSTGRES_DB: frontis_app
+      POSTGRES_PASSWORD_FILE: /keys/admin/postgres
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - admin-key:/keys/admin:ro
+    networks: [private]
+    depends_on:
+      frontis-keys:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "frontis_admin", "-d", "frontis_app"]
+      interval: 5s
+      retries: 15
+      timeout: 4s
+  frontis-migrate:
+    image: ${COMPOSE_PROJECT_NAME}-frontis:current
+    pull_policy: never
+    command: ["node", "apps/api/dist/deploy.js", "migrate"]
+    volumes:
+      - admin-key:/keys/admin:ro
+      - app-keys:/keys/app:ro
+    networks: [private]
+    depends_on:
+      frontis-db:
+        condition: service_healthy
+    restart: "no"
+  frontis:
+    image: ${COMPOSE_PROJECT_NAME}-frontis:current
+    pull_policy: never
+    restart: unless-stopped
+    read_only: true
+    environment:
+      FRONTIS_ORIGIN: ${FRONTIS_ORIGIN:?FRONTIS_ORIGIN}
+    volumes:
+      - app-keys:/keys/app:ro
+    expose: ["4107"]
+    networks: [private, default]
+    depends_on:
+      frontis-migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4107/ready').then(r=>process.exit(r.ok?0:1))"]
+      interval: 20s
+      start_interval: 3s
+      start_period: 15s
+      timeout: 5s
+      retries: 3
+networks:
+  private:
+    internal: true
+  default: {}
+volumes:
+  pgdata: {}
+  admin-key: {}
+  app-keys: {}

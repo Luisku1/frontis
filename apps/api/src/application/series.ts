@@ -68,7 +68,7 @@ export async function createSeries(db:Tx,actor:Actor,input:Input,clock:()=>Date)
     AND extract(isodow FROM first_day)=extract(isodow FROM $3::date)
     AND local_start < $4::time+make_interval(mins=>$5)
     AND local_start+make_interval(mins=>minutes)>$4::time`,[court.id,id,first,start,minutes]);
-  ensure(!recurring.rowCount,'Existe otra serie semanal en ese horario.',409);
+  ensure(!recurring.rowCount,'Ya existe un horario fijo que coincide con el que elegiste.',409);
   await audit(db,actor,id,'series',reason);
   return {id};
 }
@@ -100,10 +100,10 @@ export async function cancelSeries(db:Tx,actor:Actor,input:Input,clock:()=>Date)
   const id = uuid(input.id);
   const reason = text(input.reason,200);
   const {rows:[s]} = await db.query('SELECT court_id FROM weekly_series WHERE org_id=$1 AND id=$2',[actor.org,id]);
-  ensure(s,'Serie fuera de tu alcance.',403);
+  ensure(s,'No tienes acceso a este horario fijo.',403);
   await lockCourt(db,actor,s.court_id);
   const stopped = await db.query('UPDATE weekly_series SET active=false WHERE id=$1 AND active',[id]);
-  ensure(stopped.rowCount,'Serie ya cancelada.',409);
+  ensure(stopped.rowCount,'Este horario fijo ya se canceló.',409);
   await db.query(`UPDATE bookings b SET status='cancelled',version=version+1 WHERE b.series_id=$1
     AND b.status='confirmed' AND b.starts>$2 AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.booking_id=b.id)`,
     [id,clock()]);

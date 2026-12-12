@@ -37,6 +37,10 @@ En Agenda, seleccionar una celda para reservar, marcar repetición semanal u omi
 
 Ver [estado local](http://127.0.0.1:5107/estado). En otra terminal ejecutar `npm run test:integration` y, con Chrome instalado, `npm run smoke` y `npm run smoke:journey`. Para finalizar, detener desarrollo con Ctrl+C y ejecutar `npm run db:down`. Los datos son desechables. La [guía de validación](docs/engineering/validation.md) describe pruebas, capturas, límites y recuperación.
 
+## Despliegue de prueba en Dokploy
+
+La [guía de despliegue](docs/engineering/validation.md#despliegue-de-prueba-en-dokploy) explica cómo ejecutar la imagen de la aplicación y PostgreSQL aislado. No trasladar credenciales ni datos del entorno local.
+
 ## Alcance
 
-La entrega se detiene en G1 del [plan inicial](docs/roadmap/initial-delivery.md). Requiere revisión independiente. Ningún resultado local habilita cobros, un piloto con clientes ni despliegues.
+El candidato G1 del [plan inicial](docs/roadmap/initial-delivery.md) requiere revisión independiente. El despliegue de prueba requiere autorización propia y no habilita cobros ni un piloto con clientes.

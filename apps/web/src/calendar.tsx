@@ -4,13 +4,66 @@ import { Weekly } from './series.tsx';
 import { SeriesConflict } from './client.ts';
 import { quote } from './money.ts';
 import { type Booking, type Court, type Workspace, dateIn, hourIn, dayLabel, pesos, shiftDay, time, minutes } from './client.ts';
-import { Dialog, Field, Form, Icon, Select } from './ui.tsx';
+import { DateFilter, Dialog, Field, Form, Icon, Select } from './ui.tsx';
+import type { Inquiry } from './client.ts';
+import { bookingActions, type Decision, inquiryLabels, requestActions, requestsAt } from './agenda-actions.ts';
+import { RequestDialog } from './requests.tsx';
+import { ActionCell, type SlotAction } from './slot-menu.tsx';
 
 const labels = { confirmed: 'Confirmada', active: 'En uso', closed: 'Finalizada', block: 'Inhabilitado', hold: 'En pago' };
 const channels: Record<string,string> = { desk: 'Mostrador', phone: 'Teléfono', whatsapp: 'WhatsApp' };
-type Slot = { court: Court; start: string; booking?: Booking; block?: boolean };
+type Mode = 'view' | 'new' | 'bill' | 'payment' | 'edit' | 'extend' | 'cancel' | 'start' | 'close';
+type Slot = { court: Court; start: string; booking?: Booking; block?: boolean; weekly?: boolean; mode?: Mode };
+type RequestSelection = { item: Inquiry; action?: Decision };
 
-function DayTable({ courts, bookings, open }: { courts: Court[]; bookings: Booking[]; open: (slot: Slot) => void }) {
+function inquiryMenu(items: Inquiry[], space: Workspace, choose: (selection: RequestSelection) => void) {
+  const actions: SlotAction[] = items.map(item => ({
+    key:item.id, text: items.length === 1 ? 'Ver solicitud' : item.name, icon:'inbox',
+    detail: `${items.length === 1 ? `${item.name} · ` : ''}${item.start} – ${time(minutes(item.start) + item.minutes)} · ${inquiryLabels[item.status]}`,
+    run: () => choose({item}),
+  }));
+  const item = items[0];
+  if (item && items.length === 1) {
+    const options = requestActions(item, space.day, space.data.bookings);
+    if (options.approve) actions.push({text:'Aprobar solicitud', icon:'check', run:() => choose({item,action:'approve'})});
+    if (options.requestDeposit) actions.push({text:'Pedir anticipo', icon:'receipt', run:() => choose({item,action:'requestDeposit'})});
+    actions.push({text:'Rechazar solicitud', icon:'close', danger:true, run:() => choose({item,action:'reject'})});
+  }
+  return actions;
+}
+
+function slotMenu(slot: Slot, owner: boolean, space: Workspace, today: string, now: string, open: (slot: Slot) => void) {
+  const {court, booking} = slot;
+  const actions: SlotAction[] = [];
+  if (!booking) {
+    actions.push({text:'Nueva reserva', icon:'plus', run:() => open(slot)});
+    if (owner || !court.deposit) actions.push({text:'Crear horario fijo', icon:'repeat', run:() => open({...slot,weekly:true})});
+    if (owner) actions.push({text:'Bloquear horario', icon:'block', run:() => open({...slot,block:true})});
+    return actions;
+  }
+  const can = bookingActions(booking, owner, space.day, today, now, court.close, space.data.bookings);
+  const go = (mode: Mode) => () => open({...slot,mode});
+  actions.push({text:'Ver detalles', icon:'info', run:go('view')});
+  if (booking.status === 'hold') actions.push({text:'Actualizar estado', icon:'refresh', run:() => space.refresh('')});
+  if (can.start) actions.push({text:'Iniciar visita', icon:'play', run:go('start')});
+  if (can.close) actions.push({text:'Cerrar visita', icon:'check', run:go('close')});
+  if (can.bill) actions.push({text:'Ver cuenta', icon:'receipt', run:go('bill')});
+  if (can.payment) actions.push({text:'Registrar cobro', icon:'review', run:go('payment')});
+  if (can.edit) actions.push({text:'Editar reserva', icon:'edit', run:go('edit')});
+  if (can.extend) actions.push({text:'Extender reserva', icon:'clock', run:go('extend')});
+  if (can.cancel) actions.push({text:booking.status === 'block' ? 'Retirar bloqueo' : 'Cancelar reserva',
+    icon:'close', danger:true, run:go('cancel')});
+  return actions;
+}
+
+function DayTable({ courts, space, open, choose, today, now }: {
+  courts: Court[]; space: Workspace; open: (slot: Slot) => void; choose: (selection: RequestSelection) => void;
+  today: string; now: string;
+}) {
+  const {bookings, requests} = space.data;
+  const owner = space.membership.role === 'owner';
+  const pending = requests.filter(item => item.date === space.day &&
+    (item.date > today || (item.date === today && item.start > now)));
   const boundaries = new Set<number>();
   for (const c of courts) {
     for (let t = minutes(c.open); t <= minutes(c.close); t += c.step) boundaries.add(t);
@@ -22,10 +75,13 @@ function DayTable({ courts, bookings, open }: { courts: Court[]; bookings: Booki
   const rows = [...boundaries].sort((a,b) => a-b).slice(0,-1);
   return <section className="grid-wrap" aria-label="Agenda por cancha">
     <table>
-      <thead><tr><th scope="col">Hora</th>
-        {courts.map(c => <th key={c.id} scope="col">{c.name}<small>{pesos(c.rate)} / h</small></th>)}
+      <caption className="sr">Horarios por cancha del {dayLabel(space.day)}</caption>
+      <thead><tr><th scope="col"><Icon name="clock"/><span className="sr">Hora</span></th>
+        {courts.map(c => <th key={c.id} scope="col">
+          <div className="court-title"><Icon name="court"/><div>{c.name}<small>{pesos(c.rate)} / h</small></div></div>
+        </th>)}
       </tr></thead>
-      <tbody>{rows.map(minute => <tr key={minute}>
+      <tbody>{rows.map(minute => <tr key={minute} className={minute % 60 === 0 ? 'hour' : undefined}>
         <th scope="row">{time(minute)}</th>
         {courts.map(court => {
           const start = time(minute);
@@ -35,16 +91,27 @@ function DayTable({ courts, bookings, open }: { courts: Court[]; bookings: Booki
             return <td key={court.id} className="shut"><span className="sr">Cerrado</span></td>;
           }
           const span = booking ? rows.filter(t => t >= minute && t < minutes(booking.end)).length : 1;
-          return <td key={court.id} rowSpan={span}>
-            {booking ? <button type="button" className={`slot ${booking.status}`} onClick={() => open({court, start, booking})}>
+          const slot = {court, start, booking};
+          const items = requestsAt(pending, space.day, court.id, start, booking?.end);
+          const indicator = items.length > 1 || (items.length && booking) ? items.length :
+            items[0] && ({pending:'Pendiente', waiting:'En espera', deposit:'Anticipo'} as const)[items[0].status];
+          const commands = slotMenu(slot, owner, space, today, now, open);
+          const inquiries = inquiryMenu(items, space, choose);
+          const reviewFirst = !booking && items.length > 0;
+          const availability = items.length ? `Disponible · ${items.length} ${items.length === 1 ? 'solicitud' : 'solicitudes'}` : 'Disponible';
+          return <ActionCell key={`${court.id}-${booking?.id ?? 'free'}`} rowSpan={span}
+            title={`${court.name} · ${start}${booking ? ` – ${booking.end}` : ''}`}
+            summary={booking ? [booking.name,labels[booking.status]].filter(Boolean).join(' · ') : availability}
+            indicator={indicator} actions={reviewFirst ? inquiries : commands} secondary={reviewFirst ? commands : inquiries}>
+            {booking ? <button type="button" className={`slot ${booking.status}`} onClick={() => open(slot)}>
               <strong>{booking.name || labels[booking.status]}</strong>
               <small>{booking.start} – {booking.end} · {labels[booking.status]}</small>
-              {booking.seriesId && <small>Serie semanal</small>}
+              {booking.seriesId && <small className="recurring"><Icon name="repeat"/>Horario fijo</small>}
               {booking.account && <small>{booking.account.balance ? `Saldo ${pesos(booking.account.balance)}` : 'Liquidada'}</small>}
               {booking.incident && <small>Verificar entrega</small>}
             </button> : <button type="button" className="available" aria-label={`Reservar ${court.name} a las ${start}`}
-              onClick={() => open({court, start})}><Icon name="plus" /></button>}
-          </td>;
+              onClick={() => open(slot)}><Icon name="plus" /></button>}
+          </ActionCell>;
         })}
       </tr>)}</tbody>
     </table>
@@ -56,18 +123,26 @@ export function Calendar({space, changeDay, filter, setFilter}: {
 }) {
   const {data, venue, day} = space;
   const [slot, setSlot] = useState<Slot | null>(null);
+  const [selection, choose] = useState<RequestSelection | null>(null);
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const timer = window.setInterval(() => tick(t => t + 1), 30000);
+    return () => window.clearInterval(timer);
+  }, []);
   const courts = data.courts.filter(c => c.venueId === venue?.id);
   const visible = courts.filter(c => !filter || c.id === filter);
   const first = visible[0];
   const today = venue ? dateIn(venue.zone) : data.today;
+  const now = hourIn(venue?.zone ?? 'America/Mexico_City');
   const total = data.bookings.filter(b => b.status !== 'block' && b.status !== 'hold' && visible.some(c => c.id === b.courtId)).length;
   return <>
     <div className="heading spread">
       <div>
-        <h1>Agenda</h1><p className="muted">{dayLabel(day)} · {total} {total === 1 ? 'reserva' : 'reservas'}</p>
+        <div className="row"><h1>Agenda</h1><span className="badge">{total} {total === 1 ? 'reserva' : 'reservas'}</span></div>
+        <p className="muted">{dayLabel(day)}</p>
       </div>
       {first && <div className="row">
-        {space.membership.role === 'owner' && <button type="button" onClick={() => setSlot({court:first,start:first.open,block:true})}>Bloquear horario</button>}
+        {space.membership.role === 'owner' && <button type="button" onClick={() => setSlot({court:first,start:first.open,block:true})}><Icon name="block"/>Bloquear horario</button>}
         <button type="button" className="primary" onClick={() => setSlot({court:first,start:first.open})}>
           <Icon name="plus"/>Nueva reserva
         </button>
@@ -76,21 +151,27 @@ export function Calendar({space, changeDay, filter, setFilter}: {
     {first ? <>
       <div className="spread tools">
         <div className="row">
-          <button type="button" onClick={() => changeDay(today)}>Hoy</button>
-          <button type="button" className="icon" aria-label="Día anterior" onClick={() => changeDay(shiftDay(day, -1))}><Icon name="left"/></button>
-          <input type="date" aria-label="Día de agenda" value={day} onChange={e => { if (e.target.value) changeDay(e.target.value); }} />
-          <button type="button" className="icon" aria-label="Día siguiente" onClick={() => changeDay(shiftDay(day, 1))}><Icon name="right"/></button>
+          <button type="button" aria-current={day === today ? 'date' : undefined} onClick={() => changeDay(today)}>Hoy</button>
+          <div className="day-picker">
+            <button type="button" className="icon" aria-label="Día anterior" onClick={() => changeDay(shiftDay(day, -1))}><Icon name="left"/></button>
+            <DateFilter aria-label="Día de agenda" value={day} commit={changeDay}/>
+            <button type="button" className="icon" aria-label="Día siguiente" onClick={() => changeDay(shiftDay(day, 1))}><Icon name="right"/></button>
+          </div>
         </div>
         <select aria-label="Filtrar cancha" value={filter} onChange={e => setFilter(e.target.value)}>
           <option value="">Todas las canchas</option>
           {courts.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
       </div>
-      <DayTable courts={visible} bookings={data.bookings} open={setSlot}/>
-      <p className="muted">Hora local · {venue?.zone}</p>
+      <DayTable courts={visible} space={space} open={setSlot} choose={choose} today={today} now={now}/>
+      <div className="spread agenda-footer">
+        <p className="muted">Hora local · {venue?.zone}</p>
+        <p className="muted">Acciones del horario con clic derecho, Shift + F10 o el botón de tres puntos.</p>
+      </div>
     </> : <p className="empty">{space.membership.role === 'owner' ?
       'Agrega una sede y una cancha desde Configuración para comenzar.' : 'Esta sede no tiene canchas disponibles.'}</p>}
     {slot && <SlotDialog space={space} courts={courts} slot={slot} changeDay={changeDay} close={() => setSlot(null)} />}
+    {selection && <RequestDialog space={space} item={selection.item} initialAction={selection.action} close={() => choose(null)}/>}
   </>;
 }
 
@@ -99,21 +180,15 @@ function SlotDialog({ space, courts, slot, changeDay, close }: {
 }) {
   const {booking, block} = slot;
   const {day, command} = space;
-  const [mode, setMode] = useState(booking ? 'view' : 'new');
+  const [mode, setMode] = useState<Mode>(slot.mode ?? (booking ? 'view' : 'new'));
   const [court, setCourt] = useState(slot.court);
   const [duration, setDuration] = useState(booking?.minutes ?? 60);
-  const [weekly, repeat] = useState(false);
+  const [weekly, repeat] = useState(!!slot.weekly);
   const [first, setFirst] = useState(day);
   const [conflicts, setConflicts] = useState<string[]>([]);
   const estimate = Number.isInteger(duration) && duration > 0 && duration <= 1440 ? quote(court.rate, duration) : 0;
   const owner = space.membership.role === 'owner';
   const zone = space.venue?.zone ?? 'America/Mexico_City';
-  const [, tick] = useState(0);
-  useEffect(() => {
-    if (!booking) return;
-    const timer = window.setInterval(() => tick(t => t + 1), 30000);
-    return () => window.clearInterval(timer);
-  }, [booking]);
   const today = dateIn(zone);
   const last = shiftDay(today, space.data.horizon - 1);
   const dates: string[] = [];
@@ -121,11 +196,11 @@ function SlotDialog({ space, courts, slot, changeDay, close }: {
     for (let date = first; date <= last; date = shiftDay(date, 7)) dates.push(date);
   }
   const now = hourIn(zone);
-  const ended = booking && (day < today || (day === today && booking.end <= now));
-  const canStart = booking && day === today && booking.start <= now && !ended;
-  const extended = booking && booking.minutes > booking.originalMinutes;
+  const can = booking && bookingActions(booking, owner, day, today, now, court.close, space.data.bookings);
   const paid = booking?.account?.paid ?? 0;
-  if (booking?.account && mode === 'bill') return <Bill booking={booking} account={booking.account} space={space} close={close}/>;
+  if (booking?.account && (mode === 'bill' || mode === 'payment')) {
+    return <Bill booking={booking} account={booking.account} space={space} close={close} payment={mode === 'payment'}/>;
+  }
   if (booking && mode === 'extend') return <Dialog title="Extender reserva" close={close}>
     <p>{court.name} · {booking.name} · {day}</p>
     <p>La extensión comenzará a las {booking.end}. Se cobrará según las condiciones acordadas al reservar.</p>
@@ -137,13 +212,26 @@ function SlotDialog({ space, courts, slot, changeDay, close }: {
       <Field label="Minutos adicionales" type="number" name="extra" min="1" step="1" defaultValue={30}/>
     </Form>
   </Dialog>;
-  if (booking && mode === 'view') return <Dialog title={booking.name || labels[booking.status]} close={close}>
+  if (booking && can && (mode === 'view' || mode === 'start' || mode === 'close')) {
+    const visit = can.start || can.close ? <Form submit={can.start ? 'Iniciar visita' : 'Cerrar visita'} save={async (_, key) => {
+      await command(key, can.start ? 'start' : 'close', {id: booking.id, version: booking.version},
+        can.start ? 'Visita iniciada.' : 'Entrega registrada.');
+      close();
+    }}>
+      {can.close && <label className="check"><input type="checkbox" name="delivered" required/>Verifiqué la entrega de la cancha</label>}
+    </Form> : null;
+    if (mode === 'start' || mode === 'close') return <Dialog title={mode === 'start' ? 'Iniciar visita' : 'Cerrar visita'} close={close}>
+      <h2>{booking.name}</h2>
+      <p>{court.name} · {booking.start} – {booking.end} · {dayLabel(day)}</p>
+      {visit ?? <p role="alert" className="error">Ya no puedes iniciar esta visita. Actualiza la agenda.</p>}
+    </Dialog>;
+    return <Dialog title={booking.name || labels[booking.status]} close={close}>
     <span className={`badge ${booking.status}`}>{labels[booking.status]}</span>
-    {booking.seriesId && <small>Visita de serie semanal</small>}
+    {booking.seriesId && <small className="recurring"><Icon name="repeat"/>Horario fijo semanal</small>}
     <h2>{court.name} · {booking.start} – {booking.end}</h2>
     <p>{dayLabel(day)}</p>
     {booking.account && <>
-      {extended && <small>Fin original {time(minutes(booking.start) + booking.originalMinutes)} · {booking.minutes - booking.originalMinutes} min extra</small>}
+      {can.extended && <small>Fin original {time(minutes(booking.start) + booking.originalMinutes)} · {booking.minutes - booking.originalMinutes} min extra</small>}
       <div className="spread item">
         <div><strong>Saldo {pesos(booking.account.balance)} MXN</strong><small>Total {pesos(booking.account.total)} · Pagado {pesos(paid)}</small></div>
         <button type="button" onClick={() => setMode('bill')}>Ver cuenta</button>
@@ -154,30 +242,20 @@ function SlotDialog({ space, courts, slot, changeDay, close }: {
     {booking.actualEnd && <small>Entrega · {new Date(booking.actualEnd).toLocaleString('es-MX', {timeZone:zone})}</small>}
     {booking.notes && <p className="muted">{booking.notes}</p>}
     {booking.incident && <p className="error">Entrega por verificar. La reserva sigue vigente.</p>}
-    {ended && booking.status === 'active' && <p className="error">Horario vencido. Verifica la entrega física de la cancha.</p>}
-    {booking.status === 'confirmed' && !canStart && <small>La visita solo puede iniciarse dentro del horario confirmado.</small>}
-    {booking.status === 'confirmed' && canStart && !booking.incident && <Form submit="Iniciar visita" save={async (_, key) => {
-      await command(key, 'start', {id: booking.id, version: booking.version}, 'Visita iniciada.');
-      close();
-    }}/>}
-    {booking.status === 'active' && <Form submit="Cerrar visita" save={async (_, key) => {
-      await command(key, 'close', {id: booking.id, version: booking.version}, 'Entrega registrada.');
-      close();
-    }}>
-      <label className="check"><input type="checkbox" name="delivered" required/>Verifiqué la entrega de la cancha</label>
-    </Form>}
+    {can.ended && can.close && <p className="error">Horario vencido. Verifica la entrega física de la cancha.</p>}
+    {booking.status === 'confirmed' && !can.start && !booking.incident && <small>La visita solo puede iniciarse dentro del horario confirmado.</small>}
+    {visit}
     <div className="row">
-      {['confirmed','active'].includes(booking.status) && !ended && !booking.incident &&
-        <button type="button" onClick={() => setMode('extend')}>Extender reserva</button>}
-      {booking.status === 'confirmed' && !extended && !booking.seriesId && !booking.account?.payments.length &&
-        <button type="button" onClick={() => setMode('edit')}>Editar reserva</button>}
-      {((booking.status === 'confirmed' && (!paid || owner)) || (booking.status === 'block' && owner)) && <button type="button" className="danger-link"
+      {can.extend && <button type="button" onClick={() => setMode('extend')}>Extender reserva</button>}
+      {can.edit && <button type="button" onClick={() => setMode('edit')}>Editar reserva</button>}
+      {can.cancel && <button type="button" className="danger-link"
         onClick={() => setMode('cancel')}>{booking.status === 'block' ? 'Retirar bloqueo' : 'Cancelar reserva'}</button>}
     </div>
   </Dialog>;
+  }
   if (booking && mode === 'cancel') return <Dialog title={booking.status === 'block' ? 'Retirar bloqueo' : 'Cancelar reserva'} close={close}>
     <p>{court.name} · {day} · {booking.start} – {booking.end}</p>
-    {booking.seriesId && <p>Se omitirá solo esta fecha. El resto de la serie continúa.</p>}
+    {booking.seriesId && <p>Solo se omitirá esta fecha. El horario fijo seguirá vigente.</p>}
     {paid > 0 && <p className="error">Quedará una devolución pendiente de {pesos(paid)} MXN. Contacta al responsable para resolverla.</p>}
     <Form submit="Confirmar cancelación" danger save={async (get, key) => {
       await command(key, 'cancel', { id: booking.id, version: booking.version, reason: get('reason') }, 'Horario liberado.');
@@ -187,7 +265,7 @@ function SlotDialog({ space, courts, slot, changeDay, close }: {
     </Form>
   </Dialog>;
   return <Dialog title={booking ? 'Editar reserva' : block ? 'Bloquear horario' : 'Nueva reserva'} close={close}>
-    <Form submit={booking ? 'Guardar cambios' : block ? 'Confirmar bloqueo' : weekly ? 'Crear serie semanal' : 'Confirmar reserva'} save={async (get, key) => {
+    <Form submit={booking ? 'Guardar cambios' : block ? 'Confirmar bloqueo' : weekly ? 'Crear horario fijo' : 'Confirmar reserva'} save={async (get, key) => {
       const when = { date: get('date'), start: get('start'), minutes: Number(get('minutes')) };
       const who = { name: get('name'), contact: get('contact'), channel: get('channel'), notes: get('notes') };
       if (booking) {
@@ -199,7 +277,7 @@ function SlotDialog({ space, courts, slot, changeDay, close }: {
         if (omit.length === dates.length) throw new Error('Conserva al menos una fecha dentro del horizonte.');
         try {
           await command(key,'series',{courtId:court.id,version:court.version,...when,...who,omit,
-            reason:get('reason') || undefined},'Serie semanal creada.');
+            reason:get('reason') || undefined},'Horario fijo creado.');
         } catch (error) {
           if (error instanceof SeriesConflict) setConflicts(error.dates);
           throw error;
@@ -244,7 +322,7 @@ function SlotDialog({ space, courts, slot, changeDay, close }: {
       </>}
       {block && <Field name="reason" label="Motivo del bloqueo" maxLength={200}/>}
       {!block && !booking && (court.deposit && !owner ?
-        <small>Para crear una serie en esta cancha, el propietario debe autorizar la excepción de anticipo.</small> :
+        <small>Para crear un horario fijo en esta cancha, el propietario debe autorizar la excepción de anticipo.</small> :
         <label className="check"><input type="checkbox" name="weekly" checked={weekly}
           onChange={e => {repeat(e.target.checked); setConflicts([]);}}/>Repetir cada semana</label>)}
       {weekly && <Weekly key={`${court.id}-${first}`} conflicts={conflicts} dates={dates} waiver={court.deposit > 0}/>}

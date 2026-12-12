@@ -161,6 +161,7 @@ async function publicAvailability() {
   const tomorrow = new Date(`${await date.inputValue()}T12:00:00Z`);
   tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
   await date.fill(tomorrow.toISOString().slice(0,10));
+  await date.press('Enter');
   await combo(guest,'Sede').selectOption({label:'Norte'});
   await combo(guest,'Cancha').selectOption({label:'Squash'});
   await combo(guest,'Duración').selectOption({label:'60 min'});

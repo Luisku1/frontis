@@ -68,10 +68,10 @@ function Calculator({ account }: {account: Account}) {
   </details>;
 }
 
-export function Bill({ booking, account, space, close }: {
-  booking: Booking; account: Account; space: Workspace; close: () => void;
+export function Bill({ booking, account, space, close, payment = false }: {
+  booking: Booking; account: Account; space: Workspace; close: () => void; payment?: boolean;
 }) {
-  const [mode, setMode] = useState<'payment' | Movement | null>(null);
+  const [mode, setMode] = useState<'payment' | Movement | null>(payment ? 'payment' : null);
   const { id, version } = booking;
   const owner = space.membership.role === 'owner';
   if (mode === 'payment') return <Dialog key="payment" title="Registrar cobro" close={close}>

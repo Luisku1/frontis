@@ -125,7 +125,7 @@ export async function amend(db: Tx, actor: Actor, input: Input, readClock: ()=>D
   const { court, booking: b } = await lockedBooking(db,actor,input);
   const now = readClock();
   const cancel = input.action === 'cancel';
-  ensure(!b.seriesId || cancel,'Para modificar una visita de serie, omite esa fecha y reserva de nuevo.',409);
+  ensure(!b.seriesId || cancel,'Para cambiar una visita de un horario fijo, omite esa fecha y reserva de nuevo.',409);
   ensure(b.status === 'confirmed' || (b.status === 'block' && cancel), 'La ocupación ya no se puede modificar.',409);
   if (b.status === 'block' || b.starts <= now) owner(actor);
   if (b.status!=='block') {

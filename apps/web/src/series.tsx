@@ -1,33 +1,47 @@
 import { useState } from 'react';
-import { type Series, type Workspace, dayLabel } from './client.ts';
-import { Dialog, Field, Form } from './ui.tsx';
+import type { Series, Workspace } from './client.ts';
+import { Dialog, Field, Form, Icon } from './ui.tsx';
 
-export function SeriesList({space}: {space: Workspace}) {
+// Son fechas locales de la sede. Evita que la zona del dispositivo cambie el día.
+const weekday = new Intl.DateTimeFormat('es-MX', {weekday:'long', timeZone:'UTC'});
+const shortDate = new Intl.DateTimeFormat('es-MX', {dateStyle:'medium', timeZone:'UTC'});
+const dateText = (date: string) => shortDate.format(new Date(date));
+
+export function SeriesList({space, goToAgenda}: {space: Workspace; goToAgenda: () => void}) {
   const [selected, select] = useState<Series | null>(null);
   const courts = space.data.courts.filter(c => c.venueId === space.venue?.id);
   const rows = space.data.series.filter(s => courts.some(c => c.id === s.courtId));
   return <>
     <div className="heading">
-      <h1>Series semanales</h1>
-      <p className="muted">{space.venue?.name} · Hora local · Pago por visita</p>
+      <h1>Horarios fijos</h1>
+      <p className="muted">{space.venue?.name} · Repetición semanal · Pago por visita</p>
     </div>
-    <p className="notice">Para crear una serie, marca «Repetir cada semana» al reservar en la agenda.
-      Para omitir una sola visita, cancela esa fecha en la agenda.</p>
-    {!rows.length && <p className="empty">Todavía no hay series en esta sede.</p>}
-    {rows.map(s => <section key={s.id} className="panel">
-      <div className="spread">
-        <div><h2>{s.name}</h2><small>{courts.find(c => c.id === s.courtId)?.name}</small></div>
-        <div>{s.start} · {s.minutes} min<small>Desde el {dayLabel(s.date)}</small></div>
-        <span className={s.active ? 'badge' : 'badge closed'}>{s.active ? 'Activa' : 'Cancelada'}</span>
-        {s.active && <button type="button" className="danger-link" onClick={() => select(s)}>Cancelar serie</button>}
+    <div className="schedule-help">
+      <Icon name="repeat"/>
+      <div>
+        {!rows.length && <h2>Todavía no hay horarios fijos en esta sede.</h2>}
+        <p>Para crear un horario fijo, elige «Repetir cada semana» al reservar en la agenda.
+          {rows.length > 0 && ' Para omitir una visita, cancela solo esa fecha en la agenda.'}</p>
       </div>
-      <p className="muted">Fechas omitidas · {s.omissions.join(', ') || 'Ninguna'}</p>
+      <button type="button" onClick={goToAgenda}>Ir a la agenda<Icon name="right"/></button>
+    </div>
+    {rows.map(s => <section key={s.id} className="panel schedule">
+      <div className="schedule-details">
+        <div><h2>{s.name}</h2><small>{courts.find(c => c.id === s.courtId)?.name}</small></div>
+        <div>
+          <strong>Cada {weekday.format(new Date(s.date))} a las {s.start}</strong>
+          <small>{s.minutes} min · Desde el {dateText(s.date)}</small>
+        </div>
+        <span className={s.active ? 'badge' : 'badge closed'}>{s.active ? 'Activo' : 'Cancelado'}</span>
+        {s.active && <button type="button" className="danger-link" onClick={() => select(s)}>Cancelar horario fijo</button>}
+      </div>
+      <p className="muted">Fechas omitidas · {s.omissions.map(dateText).join(', ') || 'Ninguna'}</p>
     </section>)}
-    {selected && <Dialog title="Cancelar serie" close={() => select(null)}>
+    {selected && <Dialog title="Cancelar horario fijo" close={() => select(null)}>
       <p>{selected.name} · {selected.start} · {selected.minutes} min</p>
       <p>Se cancelarán las próximas visitas sin pagos. Se conservan el historial y las reservas con cobros.</p>
-      <Form danger submit="Confirmar cancelación de serie" save={async (get,key) => {
-        await space.command(key,'cancelSeries',{id:selected.id,reason:get('reason')},'Serie cancelada.');
+      <Form danger submit="Confirmar cancelación del horario fijo" save={async (get,key) => {
+        await space.command(key,'cancelSeries',{id:selected.id,reason:get('reason')},'Horario fijo cancelado.');
         select(null);
       }}>
         <Field name="reason" label="Motivo de cancelación" maxLength={200}/>
@@ -38,11 +52,11 @@ export function SeriesList({space}: {space: Workspace}) {
 
 export function Weekly({dates,conflicts,waiver}: {dates:string[]; conflicts:string[]; waiver:boolean}) {
   return <fieldset className="weekly">
-    <legend>Serie sin fecha de fin</legend>
-    <p>Pago por visita. Marca solo las fechas que deseas omitir dentro del horizonte actual.</p>
-    {waiver && <Field name="reason" label="Motivo para omitir el anticipo en la serie" maxLength={200}/>}
+    <legend>Horario fijo sin fecha de fin</legend>
+    <p>Se paga por visita. Marca solo las fechas que quieras omitir.</p>
+    {waiver && <Field name="reason" label="Motivo para omitir el anticipo en el horario fijo" maxLength={200}/>}
     {dates.map(date => <label key={date} className={conflicts.includes(date) ? 'check conflict' : 'check'}>
-      <input type="checkbox" name={`skip-${date}`}/>Omitir {date}
+      <input type="checkbox" name={`skip-${date}`}/>Omitir {dateText(date)}
       {conflicts.includes(date) && <span>· Conflicto</span>}
     </label>)}
   </fieldset>;

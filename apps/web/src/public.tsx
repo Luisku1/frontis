@@ -1,19 +1,22 @@
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { quote } from './money.ts';
 import { type Court, type Venue, api, dateIn, dayLabel, hourIn, minutes, pesos, shiftDay, time } from './client.ts';
-import { Brand, Dialog, ErrorBox, Field, Form, Icon, Select } from './ui.tsx';
+import { Brand, CourtLines, DateFilter, Dialog, ErrorBox, Field, Form, Icon, Select, ThemePicker } from './ui.tsx';
 
 type Availability = {
   name: string; venues: Venue[]; courts: Court[]; busy: {courtId: string; start: string; end: string; disabled: boolean}[]; horizon: number;
 };
 
 function PublicBar() {
-  return <header className="topbar"><div className="spread shell"><Brand/><a href="/">Acceso de personal</a></div></header>;
+  return <header className="topbar"><div className="spread shell">
+    <Brand/><CourtLines/><div className="row top-actions"><a href="/">Acceso de personal</a><ThemePicker/></div>
+  </div></header>;
 }
 
 type Choice = { start: string; duration: number; court: Court; wait: boolean; disabled: boolean };
 export function Public({ slug }: {slug: string}) {
+  const dateId = useId();
   const [venueId, setVenue] = useState('');
   const [courtId, setCourt] = useState('');
   const [date, setDate] = useState(() => dateIn('America/Mexico_City'));
@@ -52,9 +55,10 @@ export function Public({ slug }: {slug: string}) {
       </div>
       <div className="panel">
         <div className="pair">
-          <Field label="Fecha" type="date" value={date} name="date" min={today}
-            max={data ? shiftDay(today, data.horizon - 1) : undefined}
-            onChange={e => { if (e.target.value) setDate(e.target.value); }}/>
+          <label htmlFor={dateId}>Fecha
+            <DateFilter id={dateId} value={date} commit={setDate} min={today}
+              max={data ? shiftDay(today, data.horizon - 1) : undefined}/>
+          </label>
           <Select label="Sede" value={venue?.id ?? ''} name="venue" onChange={e => {
             setVenue(e.target.value);
             setCourt('');

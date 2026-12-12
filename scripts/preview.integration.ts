@@ -18,11 +18,90 @@ const contact = '0000000000';
 
 async function capture(page: Page, name: string) {
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-  await page.screenshot({ path: `test-results/${name}.png`,
+  await page.screenshot({ path: `test-results/${name}.png`, animations:'disabled',
     mask: [page.locator('input[readonly], input[name="password"], a[href*="#"]')] });
 }
 
-test('consulta aislada del build · agenda, cuenta, calculadora y seguimiento privado', async t => {
+async function verifyTheme(page: Page) {
+  const picker = page.getByRole('combobox',{name:'Tema',exact:true});
+  const background = () => page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor);
+  await picker.waitFor();
+  assert.equal(await picker.inputValue(),'system');
+  await page.emulateMedia({colorScheme:'light'});
+  const light = await background();
+  await page.emulateMedia({colorScheme:'dark'});
+  const dark = await background();
+  assert.notEqual(dark,light);
+  await picker.selectOption('light');
+  assert.equal(await background(),light);
+  await page.reload();
+  await picker.waitFor();
+  assert.equal(await picker.inputValue(),'light');
+  assert.equal(await background(),light);
+  await picker.selectOption('dark');
+  await page.emulateMedia({colorScheme:'light'});
+  assert.equal(await background(),dark);
+  await capture(page,'acceso-oscuro');
+  await picker.selectOption('system');
+  assert.equal(await background(),light);
+}
+
+async function verifySlotMenu(page: Page) {
+  const menu = page.getByRole('menu');
+  const action = (name: string) => menu.getByRole('menuitem',{name,exact:true});
+  const dialog = page.getByRole('dialog');
+  const dismiss = async () => {
+    await page.keyboard.press('Escape');
+    await menu.waitFor({state:'hidden'});
+    await dialog.waitFor({state:'hidden'});
+  };
+  const empty = page.getByRole('button',{name:'Reservar Squash a las 10:00'});
+  await empty.press('Shift+F10');
+  await action('Nueva reserva').waitFor();
+  assert.ok(await action('Nueva reserva').evaluate(el => el === document.activeElement));
+  await page.keyboard.press('ArrowDown');
+  assert.ok(await action('Crear horario fijo').evaluate(el => el === document.activeElement));
+  await page.keyboard.press('End');
+  assert.ok(await action('Bloquear horario').evaluate(el => el === document.activeElement));
+  await dismiss();
+  assert.ok(await empty.evaluate(el => el === document.activeElement));
+  await empty.click({button:'right'});
+  await action('Bloquear horario').click();
+  assert.equal(await dialog.getByLabel('Hora de inicio').inputValue(),'10:00');
+  assert.equal(await dialog.getByLabel('Cancha').locator('option:checked').textContent(),'Squash');
+  await dismiss();
+  const block = page.getByText('Fuera de servicio',{exact:true});
+  await block.click({button:'right'});
+  await action('Retirar bloqueo').click();
+  await dialog.getByLabel('Motivo').waitFor();
+  await dismiss();
+  await page.getByText(appointment,{exact:true}).click({button:'right'});
+  await action('Registrar cobro').waitFor();
+  assert.equal(await action('Editar reserva').count(),0);
+  assert.equal(await action('Iniciar visita').count(),0);
+  await menu.getByText(/Grupo Brisa.*Lista de espera/).waitFor();
+  assert.equal(await action('Aprobar solicitud').count(),0);
+  await capture(page,'menu-reserva');
+  await action('Ver cuenta').click();
+  await dialog.getByText('Anticipo manual').waitFor();
+  await dismiss();
+  const pending = page.getByRole('button',{name:'Reservar Frontón a las 13:00'});
+  await pending.click({button:'right'});
+  await action('Aprobar solicitud').waitFor();
+  assert.ok(await menu.getByRole('menuitem').first().getByText('Ver solicitud').isVisible());
+  await action('Pedir anticipo').waitFor();
+  await capture(page,'menu-pendiente');
+  await action('Aprobar solicitud').click();
+  await dialog.getByRole('button',{name:'Confirmar aprobación'}).waitFor();
+  await dismiss();
+  await page.getByRole('button',{name:'Reservar Frontón a las 14:00'}).click({button:'right'});
+  await menu.getByRole('menuitem',{name:/^Grupo Sol /}).waitFor();
+  await menu.getByRole('menuitem',{name:/^Grupo Mar /}).click();
+  await dialog.getByRole('heading',{name:'Grupo Mar'}).waitFor();
+  await dismiss();
+}
+
+test('consulta aislada del build · agenda, acciones, cuenta, calculadora y seguimiento privado', async t => {
   const {pool,orgId,slug,booking,terms} = await fixture(t);
   const api = Fastify();
   const secret = randomBytes(32).toString('hex');
@@ -73,6 +152,10 @@ test('consulta aislada del build · agenda, cuenta, calculadora y seguimiento pr
   const {token} = await requestSlot(pool,secret,slug,randomUUID(),{
     ...booking,date,action:'request',start:'13:00',name:guest,contact,
   });
+  for (const name of ['Grupo Sol','Grupo Mar']) {
+    await requestSlot(pool,secret,slug,randomUUID(),{...booking,date,action:'request',start:'14:00',name,contact});
+  }
+  await requestSlot(pool,secret,slug,randomUUID(),{...booking,date,action:'wait',start:'10:30',name:'Grupo Brisa',contact});
   ready = true;
   const channel = process.env.FRONTIS_BROWSER ?? 'chrome';
   assert.ok(['chrome','msedge'].includes(channel));
@@ -107,12 +190,38 @@ test('consulta aislada del build · agenda, cuenta, calculadora y seguimiento pr
   try {
     const desk = await open();
     await desk.goto(origin);
+    step = 'tema del sistema y preferencia guardada';
+    await verifyTheme(desk);
+    step = 'acceso';
     await desk.getByLabel('Correo electrónico').fill(email);
     await desk.getByLabel('Contraseña',{exact:true}).fill(password);
     await desk.keyboard.press('Enter');
     step = 'agenda';
-    await desk.getByLabel('Día de agenda').fill(date);
+    const dateField = desk.getByLabel('Día de agenda');
+    await dateField.focus();
+    const originalDay = await dateField.inputValue();
+    const visits: string[] = [];
+    desk.on('request', request => {
+      const url = new URL(request.url());
+      if (url.pathname === '/api/agenda') visits.push(url.searchParams.get('date') ?? '');
+    });
+    await dateField.press('ArrowUp');
+    assert.notEqual(await dateField.inputValue(),originalDay);
+    await dateField.press('Escape');
+    assert.equal(await dateField.inputValue(),originalDay);
+    await dateField.fill('');
+    await dateField.blur();
+    assert.equal(await dateField.inputValue(),originalDay);
+    await dateField.fill(holiday);
+    assert.deepEqual(visits,[]);
+    await dateField.blur();
+    await desk.getByRole('region',{name:'Agenda por cancha'}).waitFor();
+    assert.deepEqual(visits,[holiday]);
+    await dateField.fill(date);
+    assert.deepEqual(visits,[holiday]);
+    await dateField.press('Enter');
     await desk.getByText(appointment,{exact:true}).click();
+    assert.deepEqual(visits,[holiday,date]);
     const dialog = desk.getByRole('dialog');
     await dialog.getByText('Saldo $400.00 MXN').waitFor();
     assert.equal(await dialog.getByRole('button',{name:'Iniciar visita'}).count(),0);
@@ -134,30 +243,67 @@ test('consulta aislada del build · agenda, cuenta, calculadora y seguimiento pr
     await dialog.getByText('2 personas × $133.33').waitFor();
     await capture(desk,'a3-calculadora');
     await desk.keyboard.press('Escape');
+    step = 'menú contextual';
+    await verifySlotMenu(desk);
     step = 'bandeja';
-    await desk.getByRole('button',{name:'Solicitudes'}).click();
+    await desk.getByRole('navigation').getByRole('button',{name:'Solicitudes',exact:true}).click();
     await desk.getByRole('listitem').filter({hasText:guest}).getByRole('button',{name:'Ver solicitud'}).click();
-    await dialog.getByText('Pendiente · Anticipo $0.00 MXN').waitFor();
+    await dialog.getByText('Pendiente de confirmar · Anticipo $0.00 MXN').waitFor();
     assert.equal(await dialog.getByRole('link',{name:contact}).getAttribute('href'),`tel:${contact}`);
     await capture(desk,'a2-bandeja');
     await desk.keyboard.press('Escape');
-    step = 'serie semanal';
-    await desk.getByRole('button',{name:'Series',exact:true}).click();
+    step = 'horario fijo semanal';
+    await desk.getByRole('button',{name:'Horarios fijos',exact:true}).click();
+    await desk.getByRole('heading',{name:'Horarios fijos',exact:true}).waitFor();
     await desk.getByRole('heading',{name:'Grupo semanal'}).waitFor();
-    await desk.getByText(`Fechas omitidas · ${holiday}`).waitFor();
+    const weekday = new Date(date).toLocaleDateString('es-MX',{timeZone:'UTC',weekday:'long'});
+    const omitted = new Date(holiday).toLocaleDateString('es-MX',{timeZone:'UTC',dateStyle:'medium'});
+    await desk.getByText(`Cada ${weekday} a las 11:00`,{exact:true}).waitFor();
+    await desk.getByText(`Fechas omitidas · ${omitted}`,{exact:true}).waitFor();
     await capture(desk,'a5-serie');
-    await desk.getByRole('button',{name:'Cancelar serie',exact:true}).click();
+    await desk.getByRole('button',{name:'Cancelar horario fijo',exact:true}).click();
     await dialog.getByText(/Se conservan el historial/).waitFor();
     await desk.keyboard.press('Escape');
     await desk.getByRole('button',{name:'Agenda',exact:true}).click();
     await desk.getByText('Fuera de servicio',{exact:true}).waitFor();
     await desk.getByText('Grupo semanal',{exact:true}).waitFor();
+    await desk.getByRole('button',{name:/Grupo semanal.*Horario fijo/}).waitFor();
     await desk.getByText('Grupo semanal',{exact:true}).evaluate(el=>el.scrollIntoView({block:'center'}));
+    await desk.evaluate(() => window.scrollTo(0,0));
+    await desk.mouse.move(0,0);
     await capture(desk,'a5-agenda');
+    step = 'agenda oscura y móvil';
+    await desk.getByRole('combobox',{name:'Tema'}).selectOption('dark');
+    await capture(desk,'agenda-oscura');
+    await desk.setViewportSize({width:390,height:844});
+    await capture(desk,'agenda-movil');
+    const trigger = desk.getByRole('button',{name:/Acciones de Frontón · 10:00/});
+    await trigger.click();
+    await desk.getByRole('menu').getByText('Ver cuenta').waitFor();
+    await capture(desk,'menu-movil');
+    await desk.getByRole('heading',{name:'Agenda',exact:true}).click();
+    await desk.getByRole('menu').waitFor({state:'hidden'});
+    const more = desk.getByRole('button',{name:'Más',exact:true});
+    await more.click();
+    await desk.getByRole('button',{name:'Configuración'}).waitFor();
+    await more.click();
+    assert.ok(await desk.getByRole('button',{name:'Configuración'}).isHidden());
+    assert.ok(await desk.getByRole('navigation').getByRole('button').evaluateAll(buttons =>
+      buttons.every(button => button.scrollWidth <= button.clientWidth)));
+    await desk.getByRole('button',{name:'Horarios fijos',exact:true}).click();
+    await capture(desk,'horarios-fijos-movil');
+    await desk.getByRole('button',{name:'Ir a la agenda',exact:true}).click();
+    await desk.getByRole('button',{name:'Nueva reserva'}).click();
+    await dialog.getByLabel('Repetir cada semana').check();
+    await dialog.getByLabel(`Omitir ${omitted}`,{exact:true}).check();
+    await dialog.getByRole('button',{name:'Crear horario fijo',exact:true}).waitFor();
+    await capture(desk,'horario-fijo-formulario');
+    await desk.keyboard.press('Escape');
     await desk.close();
 
     step = 'seguimiento móvil';
     const mobile = await open(true);
+    await mobile.emulateMedia({colorScheme:'dark'});
     await mobile.goto(`${origin}/seguimiento#${token}`);
     await mobile.getByRole('heading',{name:'Pendiente de confirmación'}).waitFor();
     await mobile.getByText('Frontón · 13:00 · 60 min').waitFor();

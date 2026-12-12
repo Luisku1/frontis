@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import Fastify, { type FastifyServerOptions, LogController } from 'fastify';
 
-export function createApi(probe: () => Promise<void>, logger: FastifyServerOptions['logger'] = { base: null }) {
+export function createApi(probe: () => Promise<void>, logger: FastifyServerOptions['logger'] = { base: null },
+  trustProxy: FastifyServerOptions['trustProxy'] = false) {
   const api = Fastify({
-    logger, logController: new LogController({ disableRequestLogging: true }),
+    logger, trustProxy, logController: new LogController({ disableRequestLogging: true }),
     requestIdHeader: false, genReqId: () => randomUUID(),
   });
   api.addHook('onRequest', async (request, reply) => {
