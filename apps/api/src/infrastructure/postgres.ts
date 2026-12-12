@@ -6,7 +6,7 @@ export const database = 'frontis_h0';
 export const port = 55483;
 
 export function parseState(raw: string): { id: string; password: string } {
-  let state;
+  let state: { id?: unknown; password?: unknown } | null;
   try {
     state = JSON.parse(raw);
   } catch {
@@ -17,7 +17,7 @@ export function parseState(raw: string): { id: string; password: string } {
       !/^[0-9a-f]{32}$/.test(state.id) || !/^[0-9a-f]{64}$/.test(state.password)) {
     throw new Error('Estado H0 inválido');
   }
-  return state;
+  return { id: state.id, password: state.password };
 }
 
 export function localState() {

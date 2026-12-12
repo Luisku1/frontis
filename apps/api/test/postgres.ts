@@ -49,9 +49,9 @@ test('PostgreSQL H0 · migración, exclusión concurrente y reversión', async (
           await a.query('COMMIT');
         } finally {
           await a.query('ROLLBACK');
-          const [outcome] = await conflict;
-          if (outcome.status === 'rejected') throw outcome.reason;
         }
+        const [outcome] = await conflict;
+        if (outcome.status === 'rejected') throw outcome.reason;
         assert.equal((await b.query('SELECT * FROM h0_probe')).rowCount, 1);
         console.log(`PID ${pidB} esperó a ${pidA}. Un único registro, conflicto 23P01.`);
         await b.query(insert, [1, end, '2000-01-01T12:00Z']);
